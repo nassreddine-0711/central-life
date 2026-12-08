@@ -34,6 +34,7 @@ import Proyectos from "./pages/Proyectos.tsx";
 import Biblioteca from "./pages/Biblioteca.tsx";
 import Archivo from "./pages/Archivo.tsx";
 import Rumbo from "./pages/Rumbo.tsx";
+import Avisos from "./pages/Avisos.tsx";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -78,6 +79,7 @@ function AppRoutes() {
                         <Route path="/biblioteca" element={<Biblioteca />} />
                         <Route path="/archivo" element={<Archivo />} />
                         <Route path="/rumbo" element={<Rumbo />} />
+                        <Route path="/avisos" element={<Avisos />} />
                         <Route path="/salud" element={<Salud />} />
                         <Route path="/conocimiento" element={<Navigate to="/cerebro" replace />} />
                         <Route path="/viajes" element={<Viajes />} />

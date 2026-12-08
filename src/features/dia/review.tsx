@@ -8,17 +8,14 @@ import { useCerebro } from "@/features/cerebro/CerebroContext";
 import { DAY_PART_LABEL, DAY_PART_ORDER, type DayPart, type Task } from "@/features/cerebro/types";
 import { dayAnchorISO } from "./dayParts";
 import { plannableProjects, taskCategoryFor } from "./planner/plannerUtils";
+import { useFixedFolders } from "@/features/cerebro/archivoFolders";
 
 const NONE = "__none";
 
 /** Acciones comunes sobre una cosa del Inbox. */
 export function useInboxActions() {
-  const { projects, projectCategories, apunteFolders, addApunteFolder, convertTaskToNote, updateTask, delTask } = useCerebro();
-
-  const ideasFolderId = () => {
-    const f = apunteFolders.find((x) => !x.parentId && !x.projectId && x.name.trim().toLowerCase() === "ideas");
-    return (f ?? addApunteFolder("Ideas", null)).id;
-  };
+  const { projects, projectCategories, convertTaskToNote, updateTask, delTask } = useCerebro();
+  const { ensureIdeas: ideasFolderId } = useFixedFolders();
 
   return {
     /** Le pone día y tramo (y proyecto si se elige): sale del Inbox y aparece en el Planificador. */
@@ -42,7 +39,7 @@ export function useInboxActions() {
         category: taskCategoryFor(project, projectCategories),
       });
     },
-    /** Se guarda como nota en la carpeta "Ideas" del Archivo. */
+    /** Se guarda como nota en la carpeta "Ideas para el futuro" del Archivo. */
     toIdeas: (t: Task) => convertTaskToNote(t.id, ideasFolderId()),
     /** Vuelve a la Bandeja (y cuenta otra vez 7 días). */
     toBandeja: (t: Task) => updateTask(t.id, { inbox: true, inboxKind: "bandeja", inboxAt: new Date().toISOString(), date: undefined }),

@@ -4,7 +4,9 @@ import { Check } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { MINIMUM_ITEMS, useDia } from "./DiaContext";
+import { MINIMUM_ITEMS, dayKey, useDia } from "./DiaContext";
+import { useHealth } from "@/features/health/HealthContext";
+import { fatLossLimit } from "@/features/health/comidas/limit";
 import { formatTime, getPrayerTimes, PRAYER_LABEL, PRAYER_ORDER, type PrayerKey } from "./prayerTimes";
 
 /** Estilo común de las tarjetas de estas pantallas. */
@@ -79,6 +81,29 @@ export function MinimumChecklist({ date, showPrayers = true }: { date: Date; sho
           );
         })}
       </ul>
+      <ComerBien date={date} />
+    </div>
+  );
+}
+
+/** Extra: "Comer bien". No cuenta para ganar el día; la pista sale de lo apuntado en Salud. */
+function ComerBien({ date }: { date: Date }) {
+  const dia = useDia();
+  const { getDayStats, bmr, kcalDeficit } = useHealth();
+  const done = dia.isComerBien(date);
+  const s = getDayStats(dayKey(date));
+  const limit = fatLossLimit(bmr, s.burned, kcalDeficit);
+  const hint = s.consumed > 0
+    ? `${s.consumed.toLocaleString("es-ES")} de ${limit.toLocaleString("es-ES")} kcal${s.consumed > limit ? " · te has pasado un poco" : ""}`
+    : "Apunta lo que comes en Salud";
+  return (
+    <div className="border-t border-dashed pt-2">
+      <p className="px-2 pb-1 text-[11px] text-muted-foreground">Extra · no cuenta para ganar el día</p>
+      <label className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-accent/20">
+        <Checkbox checked={done} onCheckedChange={() => dia.toggleComerBien(date)} />
+        <span className={cn("flex-1 text-sm", done && "text-muted-foreground line-through")}>Comer bien</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </label>
     </div>
   );
 }

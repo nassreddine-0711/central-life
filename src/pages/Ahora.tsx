@@ -3,9 +3,9 @@
    el rezo de este momento y lo que toca hacer ahora.
 ============================================================ */
 import { Link } from "react-router-dom";
-import { addDays, format, isSameDay, startOfDay, subDays } from "date-fns";
+import { addDays, differenceInCalendarDays, format, isSameDay, parseISO, startOfDay, subDays } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarRange, Check, ClipboardCheck, Clock, Moon } from "lucide-react";
+import { Bell, CalendarRange, Check, ClipboardCheck, Clock, Moon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -56,6 +56,10 @@ export default function Ahora() {
   const weekday = now.getDay(); // 0 = domingo
   const reviewDue = (weekday === 0 && !dia.reviewDoneInWeekOf(now))
     || (weekday === 1 && !dia.reviewDoneInWeekOf(subDays(now, 1)));
+
+  // Avisos del calendario a punto de acabarse (solo si alguna vez se descargaron).
+  const avisosLeft = dia.avisosUntil ? differenceInCalendarDays(parseISO(dia.avisosUntil), startOfDay(now)) : null;
+  const avisosDue = avisosLeft !== null && avisosLeft <= 5 && avisosLeft > -30;
 
   const prayerPending = prayer !== null && !dia.isPrayerDone(now, prayer);
   const missedEarlier = prayer !== null
@@ -139,6 +143,16 @@ export default function Ahora() {
               <span className="block font-semibold">Toca la revisión semanal</span>
               <span className="block text-xs text-muted-foreground">Unos 15 minutos para ordenar la semana que viene.</span>
             </span>
+          </span>
+        </Link>
+      )}
+
+      {avisosDue && !badDay && (
+        <Link to="/avisos" className={cn(CARD, "mb-4 flex items-center gap-3 border-amber-500/40 transition-colors hover:bg-amber-500/5")}>
+          <Bell className="h-5 w-5 shrink-0 text-amber-500" />
+          <span>
+            <span className="block font-semibold">{avisosLeft! < 0 ? "Tus avisos de rezos se acabaron" : `Tus avisos de rezos se acaban ${avisosLeft === 0 ? "hoy" : `en ${avisosLeft} días`}`}</span>
+            <span className="block text-xs text-muted-foreground">Descarga uno nuevo e impórtalo en Google Calendar (2 minutos).</span>
           </span>
         </Link>
       )}

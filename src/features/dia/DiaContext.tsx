@@ -42,6 +42,10 @@ export interface DayLog {
   fixedDone?: string[];
   /** La revisión semanal se hizo este día. */
   reviewDone?: boolean;
+  /** Extra: comí bien (no cuenta para ganar el día). */
+  comerBien?: boolean;
+  /** Ese día se descargaron los avisos para el calendario, que llegan hasta esta fecha (yyyy-MM-dd). */
+  avisosUntil?: string;
 }
 type DiaState = Record<string, DayLog>;
 
@@ -110,6 +114,13 @@ interface DiaCtx {
   markReviewDone: (d: Date) => void;
   /** ¿Se hizo la revisión semanal en la semana (lunes–domingo) de esta fecha? */
   reviewDoneInWeekOf: (d: Date) => boolean;
+  /* Extra que no cuenta para ganar el día */
+  isComerBien: (d: Date) => boolean;
+  toggleComerBien: (d: Date) => void;
+  /* Avisos en el calendario del móvil */
+  /** Hasta qué día llegan los avisos descargados (el más lejano), o null si nunca se descargaron. */
+  avisosUntil: string | null;
+  markAvisosExported: (until: Date) => void;
 }
 
 const Ctx = createContext<DiaCtx | null>(null);
@@ -285,13 +296,24 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     return Array.from({ length: 7 }, (_, i) => addDays(start, i)).some((x) => !!state[dayKey(x)]?.reviewDone);
   }, [state]);
 
+  const isComerBien = useCallback((d: Date) => !!state[dayKey(d)]?.comerBien, [state]);
+  const toggleComerBien = useCallback((d: Date) => patchDay(d, (l) => ({ ...l, comerBien: !l.comerBien })), [patchDay]);
+  const avisosUntil = useMemo(() => {
+    let max: string | null = null;
+    for (const l of Object.values(state)) if (l?.avisosUntil && (!max || l.avisosUntil > max)) max = l.avisosUntil;
+    return max;
+  }, [state]);
+  const markAvisosExported = useCallback((until: Date) => {
+    patchDay(new Date(), (l) => ({ ...l, avisosUntil: dayKey(until) }));
+  }, [patchDay]);
+
   const value = useMemo<DiaCtx>(() => ({
     log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week, wonDays,
     fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isFixedDone, toggleFixedDone,
-    isRest, setRest, markReviewDone, reviewDoneInWeekOf,
+    isRest, setRest, markReviewDone, reviewDoneInWeekOf, isComerBien, toggleComerBien, avisosUntil, markAvisosExported,
   }), [log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week, wonDays,
     fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isFixedDone, toggleFixedDone,
-    isRest, setRest, markReviewDone, reviewDoneInWeekOf]);
+    isRest, setRest, markReviewDone, reviewDoneInWeekOf, isComerBien, toggleComerBien, avisosUntil, markAvisosExported]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

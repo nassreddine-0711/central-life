@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   DndContext, useDraggable, useDroppable, PointerSensor, useSensor, useSensors,
   type DragEndEvent,
@@ -6,8 +6,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   Folder, FolderPlus, FileText, Search, ChevronRight,
-  Mic, Upload, Loader2, CheckCircle2, AlertCircle, Trash2, Pencil, Home, Plus, Link2,
-  Tag, Image as ImageIcon, FolderKanban,
+  Mic, Loader2, CheckCircle2, AlertCircle, Trash2, Pencil, Home, Plus, Link2,
+  Tag, Image as ImageIcon, FolderKanban, Lightbulb, BookMarked,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,8 +17,34 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useCerebro } from "../CerebroContext";
 import { Section, Empty } from "../TaskComponents";
-import { ApunteAudio, ApunteDoc, ApunteFolder, PROJECTS_ROOT_FOLDER_ID } from "../types";
+import { ApunteDoc, ApunteFolder, Note, PROJECTS_ROOT_FOLDER_ID } from "../types";
 import { NoteEditorDialog } from "../ApunteNoteDialog";
+import { NoteCard } from "../NoteComponents";
+import { BIBLIO_NODE, IDEAS_FOLDER, LINKS_FOLDER, findRootFolder, isSpecialFolder, useFixedFolders } from "../archivoFolders";
+
+/** Carpeta fija de la raíz (Ideas, Enlaces, De la Biblioteca): grande, con explicación. Recibe lo que se suelte encima. */
+function FixedFolderCard({ dropId, icon, title, desc, count, onOpen }: {
+  dropId?: string; icon: React.ReactNode; title: string; desc: string; count?: number; onOpen: () => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: dropId ?? `none:${title}`, disabled: !dropId });
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        "flex items-start gap-3 rounded-xl border bg-card/60 p-3 text-left shadow-sm transition hover:border-primary/40",
+        isOver && "border-primary/70 bg-primary/10 ring-2 ring-primary/40",
+      )}
+    >
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">{icon}</span>
+      <span className="min-w-0">
+        <span className="flex items-center gap-2 text-sm font-semibold">{title}{count ? <span className="text-[10px] font-normal text-muted-foreground">{count}</span> : null}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{desc}</span>
+      </span>
+    </button>
+  );
+}
 
 /** Un punto de destino (carpeta o breadcrumb) para arrastrar carpetas/notas encima. */
 function DropTarget({ id, className, children }: { id: string; className?: string; children: React.ReactNode }) {
@@ -100,10 +126,12 @@ function DocTile({ doc, linkedCount, onOpen }: { doc: ApunteDoc; linkedCount: nu
 /* ============================================================
    Archivo: árbol de carpetas 100% local (sin Drive). Hay una
    carpeta fija "Proyectos" con una subcarpeta automática por
-   cada proyecto. Dentro de cualquier carpeta solo hay "notas":
-   texto + enlaces + fotos + etiquetas. La transcripción de audio
-   a texto es una herramienta aparte: una cola de audios hasta que
-   se vinculan a una nota (existente o nueva).
+   cada proyecto, y dos fijas: "Ideas para el futuro" y "Enlaces y
+   referencias". Se ven tanto las notas del Archivo (ApunteDoc) como
+   las notas rápidas y las de la Biblioteca (Note): las vinculadas a
+   un libro, peli o hito salen en "De la Biblioteca".
+   La herramienta de audio a texto ya no se muestra; solo se ven los
+   audios que quedaron pendientes, para no perderlos.
 ============================================================ */
 
 const NODE_ROOT = null;
@@ -125,8 +153,10 @@ export function ArchivoPanel() {
     apunteFolders: apunteFoldersRaw, apunteDocs, apunteAudios, projects,
     addApunteFolder, renameApunteFolder, delApunteFolder, folderPath,
     moveApunteFolder, moveApunteDoc, delApunteDoc, updateApunteDoc,
-    updateApunteAudio, delApunteAudio, linkApunteAudio, uploadApunteAudio, addApunteDoc,
+    updateApunteAudio, delApunteAudio, linkApunteAudio, addApunteDoc,
+    notes, openNoteSheet,
   } = useCerebro();
+  const { ensureIdeas, ensureLinks } = useFixedFolders();
 
   // Una carpeta marcada como "de proyecto" cuyo proyecto ya no existe (huérfana) se trata como
   // una carpeta normal: así se puede ver como tal, renombrar o borrar desde "Gestionar carpetas".
@@ -146,11 +176,6 @@ export function ArchivoPanel() {
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
 
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [uploadTitle, setUploadTitle] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const [audioDocFor, setAudioDocFor] = useState<string | null>(null);
   const [audioDocTitle, setAudioDocTitle] = useState("");
   const [audioDocFolder, setAudioDocFolder] = useState<string>("__root");
@@ -161,15 +186,21 @@ export function ArchivoPanel() {
   /* ---------- breadcrumb ---------- */
   const breadcrumb = useMemo(() => {
     const chain: { id: string | null; label: string }[] = [{ id: NODE_ROOT, label: "Archivo" }];
-    folderPath(node).forEach(f => chain.push({ id: f.id, label: f.name }));
+    if (node === BIBLIO_NODE) chain.push({ id: BIBLIO_NODE, label: "De la Biblioteca" });
+    else folderPath(node).forEach(f => chain.push({ id: f.id, label: f.name }));
     return chain;
   }, [node, folderPath]);
 
   /* ---------- listados del nodo actual ---------- */
+  const ideasFolder = findRootFolder(apunteFolders, IDEAS_FOLDER, "Ideas");
+  const linksFolder = findRootFolder(apunteFolders, LINKS_FOLDER, "Enlaces", "Referencias");
+  const fixedIds = new Set([ideasFolder?.id, linksFolder?.id].filter(Boolean) as string[]);
   const subfolders = useMemo(() => {
-    if (node === NODE_ROOT) return apunteFolders.filter(f => !f.parentId);
+    // Las dos carpetas fijas se enseñan aparte, arriba del todo.
+    if (node === NODE_ROOT) return apunteFolders.filter(f => !f.parentId && !fixedIds.has(f.id));
     return apunteFolders.filter(f => f.parentId === node);
-  }, [node, apunteFolders]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node, apunteFolders, ideasFolder?.id, linksFolder?.id]);
 
   const q = search.toLowerCase().trim();
   const matchesQuery = (title: string, content?: string) =>
@@ -183,11 +214,28 @@ export function ArchivoPanel() {
     apunteDocs.filter(d => docNode(d) === node).filter(d => matchesQuery(d.title, d.content)),
     [node, apunteDocs, folderIds, q]);
 
-  const docCount = (folderId: string | null) =>
-    apunteDocs.filter(d => docNode(d) === folderId).length;
+  // Dónde se ve cada nota rápida / de la Biblioteca (Note).
+  const noteNode = (n: Note): string | null => {
+    if (n.folderId && folderIds.has(n.folderId)) return n.folderId;
+    if (n.projectId) {
+      const pf = apunteFolders.find(f => f.projectId === n.projectId);
+      if (pf) return pf.id;
+    }
+    if (n.linkedTo) return BIBLIO_NODE;
+    if (n.kind === "ref" && linksFolder) return linksFolder.id;
+    return null;
+  };
+  const folderNotes = notes.filter(n => noteNode(n) === node).filter(n => matchesQuery(n.title, `${n.content} ${n.url ?? ""}`));
+  const biblioCount = notes.filter(n => noteNode(n) === BIBLIO_NODE).length;
 
-  const currentFolder = node ? apunteFolders.find(f => f.id === node) : undefined;
+  const docCount = (folderId: string | null) =>
+    apunteDocs.filter(d => docNode(d) === folderId).length + notes.filter(n => noteNode(n) === folderId).length;
+
+  const currentFolder = node && node !== BIBLIO_NODE ? apunteFolders.find(f => f.id === node) : undefined;
   const isFixedFolder = node === PROJECTS_ROOT_FOLDER_ID || !!currentFolder?.projectId;
+  const isBiblio = node === BIBLIO_NODE;
+  const isLinks = !!linksFolder && node === linksFolder.id;
+  const canDeleteCurrent = !!currentFolder && !isFixedFolder && !isSpecialFolder(currentFolder) && !fixedIds.has(currentFolder.id);
 
   /* ---------- listas planas (para los selectores) ---------- */
   const flatFolderOptions = useMemo(
@@ -203,7 +251,7 @@ export function ArchivoPanel() {
     });
   }, [apunteDocs, flatFolderOptions]);
 
-  /* ---------- solo audios sin asignar (la "cola") ---------- */
+  /* ---------- solo audios sin asignar que quedaron pendientes ---------- */
   const queuedAudios = useMemo(() => apunteAudios.filter(a => !a.documentId), [apunteAudios]);
 
   /* ---------- acciones ---------- */
@@ -257,22 +305,6 @@ export function ArchivoPanel() {
   const openEditNote = (d: ApunteDoc) => {
     setEditingNoteId(d.id);
     setNoteDialogOpen(true);
-  };
-
-  const onPickFile = (e: any) => {
-    const f: File | undefined = e.target.files?.[0];
-    if (!f) return;
-    setPendingFile(f);
-    setUploadTitle(f.name.replace(/\.[^.]+$/, ""));
-    setUploadOpen(true);
-    e.target.value = "";
-  };
-
-  const confirmUpload = () => {
-    if (!pendingFile) return;
-    uploadApunteAudio(pendingFile, { title: uploadTitle });
-    setUploadOpen(false);
-    setPendingFile(null);
   };
 
   const openAudioNewDoc = (audioId: string, defaultTitle: string) => {
@@ -339,14 +371,21 @@ export function ArchivoPanel() {
               <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar en esta carpeta…" className="pl-8" />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {!isFixedFolder && (
+              {!isFixedFolder && !isBiblio && (
                 <Button size="sm" variant="ghost" onClick={() => setNewFolderOpen(true)}>
                   <FolderPlus className="h-4 w-4" /> Carpeta
                 </Button>
               )}
-              <Button size="sm" variant="outline" onClick={openNewNote}>
-                <Plus className="h-4 w-4" /> Nota
-              </Button>
+              {isLinks && (
+                <Button size="sm" variant="outline" onClick={() => openNoteSheet({ defaultKind: "ref", defaultFolderId: node })}>
+                  <Link2 className="h-4 w-4" /> Enlace
+                </Button>
+              )}
+              {!isBiblio && (
+                <Button size="sm" variant="outline" onClick={openNewNote}>
+                  <Plus className="h-4 w-4" /> Nota
+                </Button>
+              )}
               {subfolders.some(f => !f.projectId) && (
                 <Button size="sm" variant="ghost" onClick={() => setManageFoldersOpen(true)}>
                   <Pencil className="h-4 w-4" /> Gestionar carpetas
@@ -357,13 +396,42 @@ export function ArchivoPanel() {
                   <Pencil className="h-4 w-4" /> Gestionar notas
                 </Button>
               )}
-              {currentFolder && !isFixedFolder && (
+              {canDeleteCurrent && (
                 <Button size="sm" variant="ghost" className="text-rose-500 hover:text-rose-500" onClick={deleteCurrentFolder}>
                   <Trash2 className="h-4 w-4" /> Eliminar esta carpeta
                 </Button>
               )}
             </div>
           </div>
+
+          {/* Carpetas fijas (solo en la raíz) */}
+          {node === NODE_ROOT && !q && (
+            <div className="grid gap-2 sm:grid-cols-3">
+              <FixedFolderCard
+                dropId={ideasFolder ? `folder:${ideasFolder.id}` : undefined}
+                icon={<Lightbulb className="h-4 w-4" />}
+                title={IDEAS_FOLDER}
+                desc="Lo que algún día quieres hacer. La revisión semanal guarda aquí tus ideas."
+                count={ideasFolder ? docCount(ideasFolder.id) : 0}
+                onOpen={() => openFolder(ensureIdeas())}
+              />
+              <FixedFolderCard
+                dropId={linksFolder ? `folder:${linksFolder.id}` : undefined}
+                icon={<Link2 className="h-4 w-4" />}
+                title={LINKS_FOLDER}
+                desc="Webs, vídeos, artículos y cosas que quieres guardar."
+                count={linksFolder ? docCount(linksFolder.id) : 0}
+                onOpen={() => openFolder(ensureLinks())}
+              />
+              <FixedFolderCard
+                icon={<BookMarked className="h-4 w-4" />}
+                title="De la Biblioteca"
+                desc="Las notas que tomas desde un libro, una peli o un hito."
+                count={biblioCount}
+                onOpen={() => openFolder(BIBLIO_NODE)}
+              />
+            </div>
+          )}
 
           {/* Subcarpetas (arrastrables y soltables) */}
           {subfolders.length > 0 && (
@@ -375,8 +443,8 @@ export function ArchivoPanel() {
           )}
 
           {/* Notas de la carpeta actual (arrastrables) */}
-          {folderDocs.length === 0 && subfolders.length === 0 ? (
-            <Empty msg="Esta carpeta está vacía." />
+          {folderDocs.length === 0 && folderNotes.length === 0 && subfolders.length === 0 ? (
+            <Empty msg={isBiblio ? "Todavía no has tomado notas desde la Biblioteca." : "Esta carpeta está vacía."} />
           ) : folderDocs.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {folderDocs.map(d => (
@@ -390,30 +458,43 @@ export function ArchivoPanel() {
             </div>
           ) : null}
 
+          {/* Notas rápidas y de la Biblioteca */}
+          {folderNotes.length > 0 && (
+            isBiblio ? (
+              <div className="space-y-4">
+                {Array.from(new Set(folderNotes.map(n => n.linkedTo?.title ?? ""))).map(title => (
+                  <div key={title}>
+                    <p className="mb-2 text-xs font-medium text-muted-foreground">{title}</p>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {folderNotes.filter(n => (n.linkedTo?.title ?? "") === title).map(n => <NoteCard key={n.id} note={n} />)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {folderNotes.map(n => <NoteCard key={n.id} note={n} />)}
+              </div>
+            )
+          )}
+
           <p className="text-[11px] text-muted-foreground">
             Consejo: arrastra una carpeta o una nota sobre otra carpeta para moverla dentro, o sobre el nombre de un nivel superior en la ruta de arriba para sacarla. La carpeta "Proyectos" y las carpetas de cada proyecto se gestionan solas.
           </p>
         </div>
       </DndContext>
 
-      {/* Herramienta aparte: Audio a texto (cola de audios sin asignar) */}
+      {/* Audios que quedaron pendientes (la herramienta de audio a texto ya no se muestra) */}
+      {queuedAudios.length > 0 && (
       <Section
-        title="Audio a texto"
+        title="Audios pendientes"
         icon={<Mic className="h-4 w-4 text-primary" />}
         className="border-2"
-        action={
-          <>
-            <input ref={fileInputRef} type="file" accept="audio/*" className="hidden" onChange={onPickFile} />
-            <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
-              <Upload className="h-4 w-4" /> Subir audio
-            </Button>
-          </>
-        }
       >
         <p className="mb-3 text-xs text-muted-foreground">
-          Los audios se quedan aquí hasta que los vincules a una nota. En cuanto los asignas, desaparecen de esta lista.
+          Estos audios los tenías sin pasar a una nota. Pásalos a una nota o bórralos; cuando no quede ninguno, esta caja desaparece.
         </p>
-        {queuedAudios.length === 0 ? <Empty msg="No hay audios pendientes de asignar." /> : (
+        {(
           <div className="space-y-2">
             {queuedAudios.map(a => {
               const meta = statusMeta(a.status);
@@ -457,6 +538,7 @@ export function ArchivoPanel() {
           </div>
         )}
       </Section>
+      )}
 
       {/* Dialog: nueva carpeta */}
       <Dialog open={newFolderOpen} onOpenChange={setNewFolderOpen}>
@@ -541,24 +623,6 @@ export function ArchivoPanel() {
 
       {/* Dialog: nueva nota / editar nota */}
       <NoteEditorDialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen} folderId={node} editingId={editingNoteId} />
-
-      {/* Dialog: confirmar subida de audio */}
-      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Subir audio</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <p className="truncate text-xs text-muted-foreground">{pendingFile?.name}</p>
-            <Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="Título del audio" />
-            <p className="text-[11px] text-muted-foreground">
-              Se transcribirá y resumirá automáticamente. Quedará en "Audio a texto" hasta que lo vincules a una nota.
-            </p>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => { setUploadOpen(false); setPendingFile(null); }}>Cancelar</Button>
-            <Button onClick={confirmUpload}>Subir y transcribir</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Dialog: crear nota nueva desde un audio */}
       <Dialog open={!!audioDocFor} onOpenChange={(o) => !o && setAudioDocFor(null)}>

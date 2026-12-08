@@ -4,7 +4,7 @@ import "@/features/knowledge/atelier.css";
 
 export default function Biblioteca() {
   return (
-    <SectionPage title="Biblioteca" subtitle="Libros, pelis, series y podcasts.">
+    <SectionPage title="Biblioteca" subtitle="Libros, pelis, series, podcasts y tus habilidades.">
       <BibliotecaPanel />
     </SectionPage>
   );

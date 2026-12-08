@@ -3,12 +3,14 @@
    no cosas que te piden atención cada día.
 ============================================================ */
 import { Link } from "react-router-dom";
+import { format, parseISO } from "date-fns";
+import { es } from "date-fns/locale";
 import {
-  Archive, CalendarRange, ClipboardCheck, Compass, FolderKanban, HeartPulse, History, Library, Plane, RotateCcw, Wallet, type LucideIcon,
+  Archive, Bell, CalendarRange, ClipboardCheck, Compass, FolderKanban, HeartPulse, History, Library, Plane, RotateCcw, Wallet, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCerebro } from "@/features/cerebro/CerebroContext";
-import { useNow } from "@/features/dia/DiaContext";
+import { useDia, useNow } from "@/features/dia/DiaContext";
 import { CARD, PageShell } from "@/features/dia/components";
 import { inboxBucket, isInboxTask } from "@/features/dia/inbox";
 
@@ -35,15 +37,22 @@ export default function Mas() {
   const now = useNow(60_000);
   const { tasks } = useCerebro();
   const generalCount = tasks.filter((t) => isInboxTask(t) && inboxBucket(t, now) === "general").length;
+  const { avisosUntil } = useDia();
 
   const semana: Section[] = [
     { to: "/planificador", icon: CalendarRange, title: "Planificador", desc: "Tus próximas semanas, exámenes y fechas clave." },
     { to: "/inbox", icon: ClipboardCheck, title: "Inbox general y revisión", desc: "Se vacía el domingo, cosa a cosa.", badge: generalCount },
+    {
+      to: "/avisos", icon: Bell, title: "Avisos",
+      desc: avisosUntil
+        ? `Rezos, semana tipo y exámenes en tu calendario · hasta el ${format(parseISO(avisosUntil), "d MMM", { locale: es })}.`
+        : "Que el móvil te avise de los rezos, el gym y los exámenes.",
+    },
   ];
   const rumbo: Section = { to: "/rumbo", icon: Compass, title: "Rumbo", desc: "Para cuando te pierdes: tus sueños, en qué estás y lo que ya has logrado." };
   const resto: Section[] = [
     { to: "/proyectos", icon: FolderKanban, title: "Proyectos", desc: "Asignaturas, agencia y todo lo que estás construyendo." },
-    { to: "/biblioteca", icon: Library, title: "Biblioteca", desc: "Libros, pelis, series y podcasts." },
+    { to: "/biblioteca", icon: Library, title: "Biblioteca", desc: "Libros, pelis, series, podcasts y habilidades." },
     { to: "/archivo", icon: Archive, title: "Archivo", desc: "Notas, ideas y referencias." },
     { to: "/salud", icon: HeartPulse, title: "Salud", desc: "Comida, agua, actividad y medidas." },
     { to: "/viajes", icon: Plane, title: "Viajes", desc: "Países visitados y por visitar." },

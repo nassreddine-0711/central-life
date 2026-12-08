@@ -1,4 +1,4 @@
-import { Link2, FileText, Trash2, Tag, ListPlus, Bookmark, Pencil, Image as ImageIcon, X as XIcon, FolderKanban, Folder, ExternalLink, Loader2 } from "lucide-react";
+import { Link2, FileText, Trash2, Tag, ListPlus, Bookmark, Pencil, Image as ImageIcon, X as XIcon, FolderKanban, Folder, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -12,10 +12,9 @@ import { useCerebro } from "./CerebroContext";
 import { useState } from "react";
 
 export function NoteCard({ note, hideFolderPicker }: { note: Note; hideFolderPicker?: boolean }) {
-  const { delNote, createTaskFromNote, updateNote, noteCats, projects, apunteFolders, googleConnected, convertNoteToDoc } = useCerebro();
+  const { delNote, createTaskFromNote, updateNote, noteCats, projects, apunteFolders } = useCerebro();
   const [editOpen, setEditOpen] = useState(false);
   const [lightbox, setLightbox] = useState(false);
-  const [converting, setConverting] = useState(false);
 
   // Edit state
   const [title, setTitle] = useState(note.title);
@@ -39,12 +38,6 @@ export function NoteCard({ note, hideFolderPicker }: { note: Note; hideFolderPic
     setProjectId(note.projectId);
     setFolderId(note.folderId);
     setEditOpen(true);
-  };
-
-  const handleConvert = async () => {
-    setConverting(true);
-    await convertNoteToDoc(note.id);
-    setConverting(false);
   };
 
   const onPhotoFile = (file?: File) => {
@@ -88,8 +81,9 @@ export function NoteCard({ note, hideFolderPicker }: { note: Note; hideFolderPic
               <p className="truncate text-sm font-medium">{note.title}</p>
             )}
           </div>
-          <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-            {note.googleDocId ? (
+          <div className="flex items-center gap-0.5 transition-opacity md:opacity-0 md:group-hover:opacity-100">
+            {/* Las notas que ya se pasaron a Google Docs se pueden seguir abriendo; ya no se crean nuevas. */}
+            {note.googleDocId && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <a href={note.googleDocUrl} target="_blank" rel="noreferrer">
@@ -99,15 +93,6 @@ export function NoteCard({ note, hideFolderPicker }: { note: Note; hideFolderPic
                   </a>
                 </TooltipTrigger>
                 <TooltipContent>Abrir en Google Docs</TooltipContent>
-              </Tooltip>
-            ) : googleConnected && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button size="icon" variant="ghost" className="h-6 w-6" onClick={handleConvert} disabled={converting}>
-                    {converting ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileText className="h-3 w-3" />}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Convertir a Google Doc</TooltipContent>
               </Tooltip>
             )}
             <Tooltip>

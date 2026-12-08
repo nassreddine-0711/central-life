@@ -109,7 +109,16 @@ de secciones siguen existiendo igual y se abren desde **Más**:
   ½–3 (la media se apunta como "½ nombre"), crear/editar platos con icono, foto e ingredientes (`CustomFood`
   ampliado; editar un típico guarda una copia con `presetId`). Foto con IA (`ai.ts`): Claude Haiku 5.5 desde el
   navegador con la clave del usuario guardada solo en localStorage (`comidas.ai.key`).
-- Pendiente: fase 5 (habilidades, archivo, notas unificadas, quitar audio/Google, "comer bien", avisos push).
+- **Fase 5**: Biblioteca muestra también Habilidades (`SkillTree`, diplomas e hitos). Archivo: dos carpetas fijas
+  (`archivoFolders.ts`: "Ideas para el futuro", que sustituye a la antigua "Ideas" de la revisión, y "Enlaces y
+  referencias"; se crean al abrirlas, no solas, para no duplicarlas entre aparatos) y una carpeta virtual "De la
+  Biblioteca". Las notas rápidas (`Note`, módulo cerebro_notes) ya se ven en el Archivo junto a las `ApunteDoc`.
+  Audio a texto: solo se ven los audios pendientes, sin botón de subir. Google Docs: ya no se ofrece convertir.
+  "Comer bien" es un extra del día mínimo (`DayLog.comerBien`) que no cuenta para ganar el día.
+- **Avisos** (`/avisos`, `features/dia/avisos.ts`): archivo .ics con rezos (aviso a la hora), semana tipo
+  (semanal, aviso 15 min antes) y fechas clave, para importar en Google Calendar (Android). Las suscripciones
+  por URL de Google no respetan los avisos; importar el archivo sí. `DayLog.avisosUntil` guarda hasta cuándo
+  llegan y Ahora avisa 5 días antes de que se acaben.
 
 ## Secciones / features (nav.ts)
 

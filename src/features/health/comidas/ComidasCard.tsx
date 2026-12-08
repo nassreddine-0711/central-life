@@ -17,10 +17,9 @@ import { DishThumb, PortionDialog } from "./PortionDialog";
 import { DishEditor, type DishDraft } from "./DishEditor";
 import { FotoIA } from "./FotoIA";
 import { useLogDish } from "./useLogDish";
+import { dailySpend, fatLossLimit } from "./limit";
 
 const HABITUAL_COUNT = 8;
-/** Gasto de un día normal sin entreno: la base × 1,3 (andar, la uni, el metro…). */
-const dailySpend = (bmr: number) => Math.round(bmr * 1.3);
 const DEFAULT_HABITUALS = ["p:te", "p:khobz", "p:msemen", "p:huevos-revueltos", "p:pollo-arroz", "a:Plátano (1 ud)", "p:batido-agua", "p:harira"];
 const GROUP_LABEL: Record<DishGroup, string> = { tuyos: "Tuyos", marroqui: "Marroquíes", siempre: "De siempre", alimentos: "Alimentos" };
 
@@ -66,9 +65,7 @@ export function ComidasCard() {
     return catalog.filter((d) => norm(d.name).includes(term)).slice(0, 20);
   }, [q, catalog]);
 
-  // Lo que gastas en un día normal (tu base + moverte por la vida) + lo que entrenas, menos el déficit.
-  // Nunca por debajo de tu base: comer menos que eso no ayuda.
-  const limit = Math.max(bmr, dailySpend(bmr) + burned - kcalDeficit);
+  const limit = fatLossLimit(bmr, burned, kcalDeficit);
   const left = limit - consumed;
   const pct = limit > 0 ? Math.min(100, (consumed / limit) * 100) : 0;
 
