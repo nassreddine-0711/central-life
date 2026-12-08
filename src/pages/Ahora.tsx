@@ -3,9 +3,9 @@
    el rezo de este momento y lo que toca hacer ahora.
 ============================================================ */
 import { Link } from "react-router-dom";
-import { addDays, format, isSameDay } from "date-fns";
+import { addDays, format, isSameDay, startOfDay, subDays } from "date-fns";
 import { es } from "date-fns/locale";
-import { Check, Clock, Moon } from "lucide-react";
+import { CalendarRange, Check, ClipboardCheck, Clock, Moon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -17,7 +17,9 @@ import { formatIn, formatTime, getPrayerTimes, PRAYER_LABEL, PRAYER_ORDER } from
 import {
   currentPart, currentPrayer, dayAnchorISO, nextPart, nextPrayer, PART_END_PRAYER, sortTasks,
 } from "@/features/dia/dayParts";
-import { CARD, cap, DayProgress, MinimumChecklist, PageShell, WeekDays } from "@/features/dia/components";
+import { CARD, cap, DayProgress, KEY_DATE_STYLE, MinimumChecklist, PageShell, WeekDays } from "@/features/dia/components";
+import { inboxBucket, isInboxTask, newestFirst } from "@/features/dia/inbox";
+import { daysLeftLabel } from "@/features/dia/planner/plannerUtils";
 
 export default function Ahora() {
   const now = useNow();
@@ -37,10 +39,20 @@ export default function Ahora() {
         .sort(sortTasks)
     : [];
   const task = partTasks[0];
-  const inbox = tasks
-    .filter((t) => t.inbox && !t.done)
-    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-    .slice(0, 3);
+  const inbox = tasks.filter((t) => isInboxTask(t) && inboxBucket(t, now) === "bandeja").sort(newestFirst).slice(0, 3);
+
+  // Lo fijo de la semana tipo que está pasando ahora mismo (gym, piscina…).
+  const fixedNow = dia.fixedOn(now).find((o) => now >= o.start && now < o.end);
+
+  // La próxima fecha clave (examen, entrega…): da urgencia, que es lo que te mueve.
+  const nextKeyDate = tasks
+    .filter((t) => t.kind === "event" && t.eventType && !t.done && t.date && new Date(t.date) >= startOfDay(now))
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))[0];
+
+  // Revisión semanal: el domingo (o el lunes, si se quedó sin hacer).
+  const weekday = now.getDay(); // 0 = domingo
+  const reviewDue = (weekday === 0 && !dia.reviewDoneInWeekOf(now))
+    || (weekday === 1 && !dia.reviewDoneInWeekOf(subDays(now, 1)));
 
   const prayerPending = prayer !== null && !dia.isPrayerDone(now, prayer);
   const missedEarlier = prayer !== null
@@ -101,6 +113,18 @@ export default function Ahora() {
         </div>
       )}
 
+      {reviewDue && !badDay && (
+        <Link to="/revision" className={cn(CARD, "mb-4 flex items-center justify-between gap-3 border-primary/40 transition-colors hover:bg-primary/5")}>
+          <span className="flex items-center gap-3">
+            <ClipboardCheck className="h-5 w-5 shrink-0 text-primary" />
+            <span>
+              <span className="block font-semibold">Toca la revisión semanal</span>
+              <span className="block text-xs text-muted-foreground">Unos 15 minutos para ordenar la semana que viene.</span>
+            </span>
+          </span>
+        </Link>
+      )}
+
       {/* Lo que toca */}
       {badDay ? (
         <div className={cn(CARD, "mb-4")}>
@@ -113,6 +137,13 @@ export default function Ahora() {
           <Moon className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
           <p className="text-lg font-semibold">Ahora toca descansar.</p>
           <p className="text-sm text-muted-foreground">Lo siguiente es el Fajr, a las {formatTime(times.fajr)}.</p>
+        </div>
+      ) : fixedNow ? (
+        <div className={cn(CARD, "mb-4 p-6")}>
+          <p className="text-xs text-muted-foreground">Ahora toca</p>
+          <p className="mt-2 text-2xl font-semibold md:text-3xl">{fixedNow.block.title}</p>
+          <p className="mt-1 text-sm text-muted-foreground">Hasta las {fixedNow.block.end}</p>
+          {task && <p className="mt-4 text-xs text-muted-foreground">Después: {task.title}</p>}
         </div>
       ) : task ? (
         <div className={cn(CARD, "mb-4 p-6")}>
@@ -152,6 +183,19 @@ export default function Ahora() {
             <p className="text-sm text-muted-foreground">Puedes descansar sin culpa, o apuntar algo en Hoy.</p>
           )}
         </div>
+      )}
+
+      {nextKeyDate && !badDay && (
+        <Link
+          to="/planificador"
+          className={cn("mb-4 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-opacity hover:opacity-80", KEY_DATE_STYLE[nextKeyDate.eventType ?? "examen"])}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <CalendarRange className="h-4 w-4 shrink-0" />
+            <span className="truncate text-sm font-semibold">{nextKeyDate.title}</span>
+          </span>
+          <span className="shrink-0 text-xs font-medium">{daysLeftLabel(new Date(nextKeyDate.date!), now)}</span>
+        </Link>
       )}
 
       {/* Pie: día mínimo, semana y día malo */}

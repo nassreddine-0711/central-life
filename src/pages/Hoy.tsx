@@ -16,12 +16,14 @@ import { DAY_PART_LABEL, DAY_PART_ORDER, type DayPart } from "@/features/cerebro
 import { useDia, useNow } from "@/features/dia/DiaContext";
 import { formatTime, getPrayerTimes } from "@/features/dia/prayerTimes";
 import { currentPart, dayAnchorISO, PART_PRAYERS, partRange, sortTasks } from "@/features/dia/dayParts";
-import { CARD, cap, MinimumChecklist, PageShell, PrayerToggle, WeekDays } from "@/features/dia/components";
+import { CARD, cap, FixedPill, KEY_DATE_STYLE, MinimumChecklist, PageShell, PrayerToggle, WeekDays } from "@/features/dia/components";
+import { useInboxActions } from "@/features/dia/review";
 
 export default function Hoy() {
   const now = useNow();
   const { tasks, toggleTask, delTask, updateTask, addTask, fadingIds } = useCerebro();
   const dia = useDia();
+  const actions = useInboxActions();
   const [drafts, setDrafts] = useState<Partial<Record<DayPart, string>>>({});
 
   const times = getPrayerTimes(now);
@@ -31,7 +33,11 @@ export default function Hoy() {
   const todayStart = startOfDay(now);
 
   const today = tasks.filter((t) => !t.done && !t.inbox && t.date && isSameDay(new Date(t.date), now));
-  const tasksOf = (p: DayPart) => today.filter((t) => (t.dayPart ?? "morning") === p).sort(sortTasks);
+  // Las fechas clave (examen, entrega…) van arriba, no mezcladas en los tramos.
+  const keyDates = today.filter((t) => t.kind === "event" && t.eventType);
+  const tasksOf = (p: DayPart) => today.filter((t) => !t.eventType && (t.dayPart ?? "morning") === p).sort(sortTasks);
+  const fixed = dia.fixedOn(now);
+  const skipped = dia.skippedOn(now);
 
   // Cosas de días anteriores que se quedaron sin hacer (sin contar repeticiones
   // de tareas recurrentes ni tareas de proyecto, que tienen su propio sitio).
@@ -48,7 +54,7 @@ export default function Hoy() {
 
   const overdueToInbox = () => {
     const n = overdue.length;
-    overdue.forEach((t) => updateTask(t.id, { inbox: true, date: undefined }));
+    overdue.forEach((t) => actions.toBandeja(t));
     toast(n === 1 ? "1 cosa pasada a la Bandeja" : `${n} cosas pasadas a la Bandeja`);
   };
 
@@ -65,6 +71,16 @@ export default function Hoy() {
             {overdue.length === 1 ? "Tienes 1 cosa de días anteriores." : `Tienes ${overdue.length} cosas de días anteriores.`}
           </p>
           <Button size="sm" variant="outline" onClick={overdueToInbox}>Mandar a la Bandeja</Button>
+        </div>
+      )}
+
+      {keyDates.length > 0 && (
+        <div className="mb-4 space-y-2">
+          {keyDates.map((t) => (
+            <div key={t.id} className={cn("rounded-2xl border px-4 py-3 text-sm font-semibold", KEY_DATE_STYLE[t.eventType ?? "examen"])}>
+              Hoy: {t.title}
+            </div>
+          ))}
         </div>
       )}
 
@@ -97,6 +113,17 @@ export default function Hoy() {
                   ))}
                 </div>
               </div>
+
+              {(fixed.some((o) => o.part === p) || skipped.some((o) => o.part === p)) && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {fixed.filter((o) => o.part === p).map((o) => (
+                    <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} onSkip={() => dia.toggleSkipFixed(now, o.block.id)} />
+                  ))}
+                  {skipped.filter((o) => o.part === p).map((o) => (
+                    <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} muted onSkip={() => dia.toggleSkipFixed(now, o.block.id)} />
+                  ))}
+                </div>
+              )}
 
               {!badDay && (
                 <div className="mt-3">

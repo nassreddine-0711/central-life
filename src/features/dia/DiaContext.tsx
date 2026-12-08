@@ -1,21 +1,28 @@
 /* ============================================================
-   Estado del día: rezos marcados, día mínimo y modo "día malo".
-   Se guarda por fecha (yyyy-MM-dd) en Supabase (módulo "dia_log"),
-   con copia en el navegador. Sin rachas: solo "días ganados" de la
-   semana, que no se pierden por fallar un día.
+   Estado del día: rezos marcados, día mínimo, modo "día malo",
+   días libres, semana tipo y revisión semanal.
+   - Rezos y día mínimo: por fecha (yyyy-MM-dd) en Supabase ("dia_log").
+   - Semana tipo: en Supabase ("semana_tipo").
+   - Agua y movimiento se conectan con Salud: si lo registras allí, aquí
+     sale marcado; si marcas el agua aquí, se apunta también en Salud.
+   Sin rachas: solo "días ganados" de la semana.
 ============================================================ */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { addDays, format, isSameDay, parseISO, startOfDay, startOfWeek } from "date-fns";
+import type { DayPart } from "@/features/cerebro/types";
 import { useSupabaseSync } from "@/hooks/useSupabaseSync";
 import { useCerebro } from "@/features/cerebro/CerebroContext";
+import { useHealth } from "@/features/health/HealthContext";
 import { PRAYER_ORDER, type PrayerKey } from "./prayerTimes";
+import { partAt } from "./dayParts";
+import { atTime, DEFAULT_FIXED_BLOCKS, isDefaultBlocks, weekdayIndex, type FixedBlock } from "./semanaTipo";
 
 export type MinimumKey = "tarea" | "movimiento" | "agua" | "dientes" | "sinMovil";
 
 export const MINIMUM_ITEMS: { key: MinimumKey; label: string; hint?: string }[] = [
   { key: "tarea", label: "1 tarea pequeña", hint: "Se marca sola al completar una tarea" },
   { key: "movimiento", label: "15 min de movimiento", hint: "Cinta, nadar, gym… lo que sea" },
-  { key: "agua", label: "Beber agua" },
+  { key: "agua", label: "Beber agua", hint: "Se apunta también en Salud" },
   { key: "dientes", label: "Cepillarte los dientes" },
   { key: "sinMovil", label: "Dormir sin móvil en el cuarto" },
 ];
@@ -24,6 +31,12 @@ export interface DayLog {
   prayers?: Partial<Record<PrayerKey, boolean>>;
   minimum?: Partial<Record<MinimumKey, boolean>>;
   badDay?: boolean;
+  /** Día libre / de descanso (verde en el Planificador). */
+  rest?: boolean;
+  /** Bloques de la semana tipo que ese día no tocan (p. ej. no hay gym por un examen). */
+  skipFixed?: string[];
+  /** La revisión semanal se hizo este día. */
+  reviewDone?: boolean;
 }
 type DiaState = Record<string, DayLog>;
 
@@ -35,30 +48,58 @@ export interface DayStatus {
   won: boolean;
 }
 
+export interface FixedOccurrence {
+  block: FixedBlock;
+  start: Date;
+  end: Date;
+  part: DayPart;
+}
+
+/** Por qué un punto del día mínimo sale marcado solo. */
+export type AutoReason = "tarea" | "salud" | null;
+
 const MODULE = "dia_log";
+const BLOCKS_MODULE = "semana_tipo";
 export const dayKey = (d: Date) => format(d, "yyyy-MM-dd");
 
-function loadLocal(): DiaState {
+function loadLocal<T>(key: string, fallback: T, valid: (v: unknown) => boolean): T {
   try {
-    const raw = localStorage.getItem(MODULE);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return valid(parsed) ? (parsed as T) : fallback;
   } catch {
-    return {};
+    return fallback;
   }
 }
+const isObject = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
 
 interface DiaCtx {
   log: (d: Date) => DayLog;
   isPrayerDone: (d: Date, k: PrayerKey) => boolean;
   isMinimumDone: (d: Date, k: MinimumKey) => boolean;
-  /** true si "1 tarea pequeña" está hecha porque se completó una tarea ese día. */
+  autoReason: (d: Date, k: MinimumKey) => AutoReason;
+  /** true si se completó alguna tarea ese día. */
   taskDoneOn: (d: Date) => boolean;
   togglePrayer: (d: Date, k: PrayerKey) => void;
   toggleMinimum: (d: Date, k: MinimumKey) => void;
   setBadDay: (d: Date, on: boolean) => void;
   status: (d: Date) => DayStatus;
   week: (d: Date) => { days: { date: Date; won: boolean; future: boolean; today: boolean }[]; wins: number };
+  /* Semana tipo */
+  fixedBlocks: FixedBlock[];
+  setFixedBlocks: (v: FixedBlock[]) => void;
+  /** Bloques fijos de ese día (sin los que se han quitado para ese día), por hora. */
+  fixedOn: (d: Date) => FixedOccurrence[];
+  /** Bloques fijos quitados ese día. */
+  skippedOn: (d: Date) => FixedOccurrence[];
+  toggleSkipFixed: (d: Date, blockId: string) => void;
+  /* Días libres y revisión semanal */
+  isRest: (d: Date) => boolean;
+  setRest: (d: Date, on: boolean) => void;
+  markReviewDone: (d: Date) => void;
+  /** ¿Se hizo la revisión semanal en la semana (lunes–domingo) de esta fecha? */
+  reviewDoneInWeekOf: (d: Date) => boolean;
 }
 
 const Ctx = createContext<DiaCtx | null>(null);
@@ -71,14 +112,24 @@ export function useDia() {
 
 export function DiaProvider({ children }: { children: ReactNode }) {
   const { tasks } = useCerebro();
-  const [state, setState] = useState<DiaState>(loadLocal);
+  const health = useHealth();
+
+  const [state, setState] = useState<DiaState>(() => loadLocal<DiaState>(MODULE, {}, isObject));
+  const [fixedBlocks, setFixedBlocksState] = useState<FixedBlock[]>(() =>
+    loadLocal<FixedBlock[]>(BLOCKS_MODULE, DEFAULT_FIXED_BLOCKS, Array.isArray),
+  );
 
   useEffect(() => {
     try { localStorage.setItem(MODULE, JSON.stringify(state)); } catch { /* sin espacio: la nube sigue guardando */ }
   }, [state]);
+  useEffect(() => {
+    try { localStorage.setItem(BLOCKS_MODULE, JSON.stringify(fixedBlocks)); } catch { /* idem */ }
+  }, [fixedBlocks]);
 
-  const setStateCb = useCallback((v: DiaState) => setState(v && typeof v === "object" ? v : {}), []);
+  const setStateCb = useCallback((v: DiaState) => setState(isObject(v) ? v : {}), []);
   useSupabaseSync<DiaState>(MODULE, state, setStateCb, { isDefault: (v) => Object.keys(v ?? {}).length === 0 });
+  const setBlocksCb = useCallback((v: FixedBlock[]) => setFixedBlocksState(Array.isArray(v) ? v : DEFAULT_FIXED_BLOCKS), []);
+  useSupabaseSync<FixedBlock[]>(BLOCKS_MODULE, fixedBlocks, setBlocksCb, { isDefault: isDefaultBlocks });
 
   // Días (yyyy-MM-dd) en los que se completó alguna tarea.
   const taskDays = useMemo(() => {
@@ -91,12 +142,25 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     return s;
   }, [tasks]);
 
+  const { getDayStats, hydrationGoal, setGlassesOn } = health;
+
   const log = useCallback((d: Date): DayLog => state[dayKey(d)] ?? {}, [state]);
   const taskDoneOn = useCallback((d: Date) => taskDays.has(dayKey(d)), [taskDays]);
   const isPrayerDone = useCallback((d: Date, k: PrayerKey) => !!state[dayKey(d)]?.prayers?.[k], [state]);
+
+  const autoReason = useCallback((d: Date, k: MinimumKey): AutoReason => {
+    if (k === "tarea") return taskDays.has(dayKey(d)) ? "tarea" : null;
+    if (k === "agua" || k === "movimiento") {
+      const s = getDayStats(dayKey(d));
+      if (k === "agua" && s.hydrationGoalMet) return "salud";
+      if (k === "movimiento" && s.activities.length > 0) return "salud";
+    }
+    return null;
+  }, [taskDays, getDayStats]);
+
   const isMinimumDone = useCallback(
-    (d: Date, k: MinimumKey) => !!state[dayKey(d)]?.minimum?.[k] || (k === "tarea" && taskDays.has(dayKey(d))),
-    [state, taskDays],
+    (d: Date, k: MinimumKey) => !!state[dayKey(d)]?.minimum?.[k] || autoReason(d, k) !== null,
+    [state, autoReason],
   );
 
   const patchDay = useCallback((d: Date, fn: (prev: DayLog) => DayLog) => {
@@ -109,8 +173,13 @@ export function DiaProvider({ children }: { children: ReactNode }) {
   }, [patchDay]);
 
   const toggleMinimum = useCallback((d: Date, m: MinimumKey) => {
+    const turningOn = !state[dayKey(d)]?.minimum?.[m];
     patchDay(d, (l) => ({ ...l, minimum: { ...(l.minimum ?? {}), [m]: !l.minimum?.[m] } }));
-  }, [patchDay]);
+    // El agua marcada aquí también queda apuntada en Salud (con el objetivo de vasos del día).
+    if (m === "agua" && turningOn && !getDayStats(dayKey(d)).hydrationGoalMet) {
+      setGlassesOn(dayKey(d), hydrationGoal);
+    }
+  }, [patchDay, state, getDayStats, setGlassesOn, hydrationGoal]);
 
   const setBadDay = useCallback((d: Date, on: boolean) => {
     patchDay(d, (l) => ({ ...l, badDay: on }));
@@ -135,9 +204,52 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     return { days, wins: days.filter((x) => x.won).length };
   }, [status]);
 
+  /* ---------- Semana tipo ---------- */
+  const setFixedBlocks = useCallback((v: FixedBlock[]) => setFixedBlocksState(v), []);
+
+  const occurrences = useCallback((d: Date): FixedOccurrence[] => {
+    const wd = weekdayIndex(d);
+    return fixedBlocks
+      .filter((b) => b.days.includes(wd))
+      .map((block) => {
+        const start = atTime(d, block.start);
+        return { block, start, end: atTime(d, block.end), part: partAt(start) };
+      })
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+  }, [fixedBlocks]);
+
+  const fixedOn = useCallback((d: Date) => {
+    const skip = state[dayKey(d)]?.skipFixed ?? [];
+    return occurrences(d).filter((o) => !skip.includes(o.block.id));
+  }, [occurrences, state]);
+
+  const skippedOn = useCallback((d: Date) => {
+    const skip = state[dayKey(d)]?.skipFixed ?? [];
+    return occurrences(d).filter((o) => skip.includes(o.block.id));
+  }, [occurrences, state]);
+
+  const toggleSkipFixed = useCallback((d: Date, blockId: string) => {
+    patchDay(d, (l) => {
+      const cur = l.skipFixed ?? [];
+      return { ...l, skipFixed: cur.includes(blockId) ? cur.filter((x) => x !== blockId) : [...cur, blockId] };
+    });
+  }, [patchDay]);
+
+  /* ---------- Días libres y revisión semanal ---------- */
+  const isRest = useCallback((d: Date) => !!state[dayKey(d)]?.rest, [state]);
+  const setRest = useCallback((d: Date, on: boolean) => patchDay(d, (l) => ({ ...l, rest: on })), [patchDay]);
+  const markReviewDone = useCallback((d: Date) => patchDay(d, (l) => ({ ...l, reviewDone: true })), [patchDay]);
+  const reviewDoneInWeekOf = useCallback((d: Date) => {
+    const start = startOfWeek(d, { weekStartsOn: 1 });
+    return Array.from({ length: 7 }, (_, i) => addDays(start, i)).some((x) => !!state[dayKey(x)]?.reviewDone);
+  }, [state]);
+
   const value = useMemo<DiaCtx>(() => ({
-    log, isPrayerDone, isMinimumDone, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
-  }), [log, isPrayerDone, isMinimumDone, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week]);
+    log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
+    fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed,
+    isRest, setRest, markReviewDone, reviewDoneInWeekOf,
+  }), [log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
+    fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isRest, setRest, markReviewDone, reviewDoneInWeekOf]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

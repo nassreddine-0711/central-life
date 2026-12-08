@@ -43,6 +43,7 @@ const MODULES: { key: string; label: string }[] = [
   { key: "cerebro_daily_plan", label: "Vista diaria (franjas)" },
   { key: "cerebro_habits", label: "Hábitos (vista diaria)" },
   { key: "dia_log", label: "Rezos y día mínimo" },
+  { key: "semana_tipo", label: "Semana tipo" },
 ];
 
 type Version = { id: number; data: Json; archived_at: string };

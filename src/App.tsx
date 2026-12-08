@@ -26,6 +26,12 @@ import Ahora from "./pages/Ahora.tsx";
 import Hoy from "./pages/Hoy.tsx";
 import Bandeja from "./pages/Bandeja.tsx";
 import Mas from "./pages/Mas.tsx";
+import Planificador from "./pages/Planificador.tsx";
+import InboxGeneral from "./pages/InboxGeneral.tsx";
+import Revision from "./pages/Revision.tsx";
+import Proyectos from "./pages/Proyectos.tsx";
+import Biblioteca from "./pages/Biblioteca.tsx";
+import Archivo from "./pages/Archivo.tsx";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -62,6 +68,12 @@ function AppRoutes() {
                         <Route path="/hoy" element={<Hoy />} />
                         <Route path="/bandeja" element={<Bandeja />} />
                         <Route path="/mas" element={<Mas />} />
+                        <Route path="/planificador" element={<Planificador />} />
+                        <Route path="/inbox" element={<InboxGeneral />} />
+                        <Route path="/revision" element={<Revision />} />
+                        <Route path="/proyectos" element={<Proyectos />} />
+                        <Route path="/biblioteca" element={<Biblioteca />} />
+                        <Route path="/archivo" element={<Archivo />} />
                         <Route path="/salud" element={<Salud />} />
                         <Route path="/conocimiento" element={<Navigate to="/cerebro" replace />} />
                         <Route path="/viajes" element={<Viajes />} />

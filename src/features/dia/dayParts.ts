@@ -38,6 +38,11 @@ export function currentPart(now: Date, t: PrayerTimes): DayPart | null {
   return "evening";
 }
 
+/** Tramo al que pertenece un momento concreto (antes del Fajr cuenta como mañana). */
+export function partAt(d: Date): DayPart {
+  return currentPart(d, getPrayerTimes(d)) ?? "morning";
+}
+
 /** El rezo "de ahora": el último cuya hora ya ha llegado hoy. */
 export function currentPrayer(now: Date, t: PrayerTimes): PrayerKey | null {
   let cur: PrayerKey | null = null;

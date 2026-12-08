@@ -61,16 +61,17 @@ export function MinimumChecklist({ date, showPrayers = true }: { date: Date; sho
       )}
       <ul className="space-y-0.5">
         {MINIMUM_ITEMS.map((item) => {
-          const auto = item.key === "tarea" && dia.taskDoneOn(date);
+          const reason = dia.autoReason(date, item.key);
+          const auto = reason !== null;
           const done = dia.isMinimumDone(date, item.key);
           return (
             <li key={item.key}>
               <label className={cn("flex items-center gap-3 rounded-xl px-2 py-2", auto ? "cursor-default" : "cursor-pointer hover:bg-accent/20")}>
                 <Checkbox checked={done} disabled={auto} onCheckedChange={() => dia.toggleMinimum(date, item.key)} />
                 <span className={cn("flex-1 text-sm", done && "text-muted-foreground line-through")}>{item.label}</span>
-                {item.hint && (
+                {(auto || item.hint) && (
                   <span className="hidden text-xs text-muted-foreground sm:inline">
-                    {auto ? "Hecho al completar una tarea" : item.hint}
+                    {reason === "tarea" ? "Hecho al completar una tarea" : reason === "salud" ? "Marcado desde Salud" : item.hint}
                   </span>
                 )}
               </label>
@@ -122,3 +123,33 @@ export function WeekDays({ date }: { date: Date }) {
     </div>
   );
 }
+
+/** Un bloque fijo de la semana tipo (gym, piscina…). Con onSkip se puede quitar solo ese día. */
+export function FixedPill({ title, start, end, onSkip, muted }: { title: string; start: string; end: string; onSkip?: () => void; muted?: boolean }) {
+  return (
+    <div className={cn(
+      "group/fx flex flex-wrap items-center gap-x-1.5 rounded-md border border-dashed border-border bg-muted/40 px-1.5 py-0.5 text-[11px] leading-tight",
+      muted && "opacity-50 line-through",
+    )}>
+      <span className="font-semibold">{title}</span>
+      <span className="whitespace-nowrap font-mono text-muted-foreground">{start}–{end}</span>
+      {onSkip && (
+        <button
+          type="button"
+          onClick={onSkip}
+          title={muted ? "Volver a poner este día" : "Este día no"}
+          className="ml-auto text-muted-foreground opacity-60 hover:text-foreground hover:opacity-100 md:opacity-0 md:group-hover/fx:opacity-100"
+        >
+          {muted ? "↺" : "×"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Colores de las fechas clave: examen en rojo, entregas y presentaciones en naranja. */
+export const KEY_DATE_STYLE = {
+  examen: "border-red-500/40 bg-red-500/15 text-red-600",
+  entrega: "border-orange-500/40 bg-orange-500/15 text-orange-600",
+  presentacion: "border-orange-500/40 bg-orange-500/15 text-orange-600",
+} as const;

@@ -83,7 +83,19 @@ de secciones siguen existiendo igual y se abren desde **Más**:
   módulo Supabase `dia_log`), `components.tsx`.
 - Las ventanas de tareas/notas (`TaskDialog`, `NoteSheet`, `QuickCaptureDrawer`) se
   montan ahora en `AppLayout` para que funcionen en todas las pantallas.
-- Pendiente (fase 2): avisos push y modo exámenes.
+- **Planificador** (`/planificador`, `pages/Planificador.tsx` + `features/dia/planner/`): semanas x 4 tramos,
+  bloques agrupados por proyecto (cada asignatura es un proyecto), fechas clave = tareas `kind: "event"`
+  con `eventType` (examen/entrega/presentacion) que colorean el día; días libres; arrastrar con @dnd-kit.
+- **Semana tipo** (`features/dia/semanaTipo.ts`, módulo `semana_tipo`): bloques fijos que salen en Hoy y
+  en el Planificador. Sustituye a la cuadrícula de `RutinasPanel` (su código y datos siguen, sin mostrarse).
+- **Bandeja / Inbox general** (`features/dia/inbox.ts`): misma lista de tareas `inbox: true`; lo que lleva
+  7 días (desde `inboxAt` o `createdAt`) o tiene `inboxKind: "general"` va al Inbox general (`/inbox`).
+  Revisión semanal cosa a cosa en `/revision` (marca `reviewDone` en `dia_log`).
+- Agua y movimiento del día mínimo se conectan con Salud (`useHealth().setGlassesOn`, `getDayStats`).
+- Second Brain ya no tiene pestañas: `/cerebro` redirige; Proyectos, Biblioteca y Archivo tienen ruta
+  propia. `AccionEnfoquePanel`, `DayView` y `RutinasPanel` quedan sin usar (datos intactos).
+- Pendiente: fase 3 (Rumbo: sueños, proyectos con diario, logros, evolución), fase 4 (comidas),
+  fase 5 (habilidades, archivo, notas unificadas, quitar audio/Google, avisos push).
 
 ## Secciones / features (nav.ts)
 

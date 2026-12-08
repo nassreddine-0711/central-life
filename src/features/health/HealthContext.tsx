@@ -65,6 +65,8 @@ interface HealthState {
   // current selected day data
   glasses: number;
   setGlasses: (n: number) => void;
+  /** Vasos de agua de un día concreto (YYYY-MM-DD), sin cambiar el día seleccionado. */
+  setGlassesOn: (date: string, n: number) => void;
   foods: FoodEntry[];
   activities: ActivityEntry[];
   addFood: (f: Omit<FoodEntry, "id">, count?: number) => void;
@@ -226,6 +228,12 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   const setGlasses = (n: number) =>
     updateSelected({ glasses: Math.max(0, Math.min(hydrationGoal, n)) });
 
+  const setGlassesOn = (date: string, n: number) =>
+    setRecords((r) => ({
+      ...r,
+      [date]: { ...(r[date] ?? { foods: [], activities: [], glasses: 0 }), glasses: Math.max(0, Math.min(hydrationGoal, n)) },
+    }));
+
   const addFood = (f: Omit<FoodEntry, "id">, count: number = 1) => {
     const n = Math.max(1, Math.floor(count));
     const newItems: FoodEntry[] = Array.from({ length: n }, () => ({ ...f, id: crypto.randomUUID() }));
@@ -279,6 +287,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       isToday: selectedDate === today,
       glasses: current.glasses,
       setGlasses,
+      setGlassesOn,
       foods: current.foods,
       activities: current.activities,
       addFood, removeFood, addActivity, removeActivity,

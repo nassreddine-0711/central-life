@@ -325,12 +325,15 @@ export function CerebroProvider({ children }: { children: ReactNode }) {
       dayPart: partial.dayPart ?? "morning",
       done: false,
       inbox: partial.inbox ?? (partial.projectId ? false : true),
-      createdAt: new Date().toISOString(),
+      createdAt: partial.createdAt ?? new Date().toISOString(),
       linkedNoteId: partial.linkedNoteId,
       linkedMilestoneId: partial.linkedMilestoneId,
       recurrence: partial.recurrence,
       seriesId: partial.recurrence ? id : undefined,
       projectId: partial.projectId,
+      eventType: partial.eventType,
+      inboxKind: partial.inboxKind,
+      inboxAt: partial.inboxAt,
       // Kanban del proyecto: sin fecha se queda "sin empezar"; si ya trae una fecha
       // asignada (p. ej. creada desde el inbox) pasa directamente a "en curso".
       // Un stage explícito (p. ej. al añadir la tarjeta directamente en una columna

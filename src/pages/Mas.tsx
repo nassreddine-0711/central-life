@@ -3,41 +3,68 @@
    no cosas que te piden atención cada día.
 ============================================================ */
 import { Link } from "react-router-dom";
-import { Archive, HeartPulse, History, Library, ListTodo, Plane, RotateCcw, Wallet, type LucideIcon } from "lucide-react";
+import {
+  Archive, CalendarRange, ClipboardCheck, FolderKanban, HeartPulse, History, Library, Plane, RotateCcw, Wallet, type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCerebro } from "@/features/cerebro/CerebroContext";
+import { useNow } from "@/features/dia/DiaContext";
 import { CARD, PageShell } from "@/features/dia/components";
+import { inboxBucket, isInboxTask } from "@/features/dia/inbox";
 
-const SECTIONS: { to: string; icon: LucideIcon; title: string; desc: string }[] = [
-  { to: "/cerebro?tab=accion", icon: ListTodo, title: "Tareas y proyectos", desc: "Calendario, semana, prioridades, proyectos y rutinas." },
-  { to: "/cerebro?tab=biblioteca", icon: Library, title: "Libros, pelis e idiomas", desc: "Tu biblioteca mental." },
-  { to: "/cerebro?tab=archivo", icon: Archive, title: "Apuntes y archivo", desc: "Notas, documentos y referencias." },
-  { to: "/salud", icon: HeartPulse, title: "Salud", desc: "Comida, agua, actividad y medidas." },
-  { to: "/viajes", icon: Plane, title: "Viajes", desc: "Países visitados y por visitar." },
-  { to: "/finanzas", icon: Wallet, title: "Finanzas", desc: "Gastos, ingresos y categorías." },
-  { to: "/objetivos", icon: History, title: "Evolución temporal", desc: "Roadmap y objetivos a largo plazo." },
-  { to: "/historial", icon: RotateCcw, title: "Historial de versiones", desc: "Recupera cualquier versión anterior de tus datos." },
-];
+interface Section { to: string; icon: LucideIcon; title: string; desc: string; badge?: number }
+
+function SectionCard({ s, big }: { s: Section; big?: boolean }) {
+  return (
+    <Link to={s.to} className={cn(CARD, "group flex items-start gap-3 transition-colors hover:border-primary/40", big && "p-5")}>
+      <div className={cn("flex shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary", big ? "h-11 w-11" : "h-9 w-9")}>
+        <s.icon className={big ? "h-5 w-5" : "h-4 w-4"} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className={cn("font-semibold", big ? "text-base" : "text-sm")}>{s.title}</p>
+        <p className="text-xs text-muted-foreground">{s.desc}</p>
+      </div>
+      {!!s.badge && (
+        <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">{s.badge}</span>
+      )}
+    </Link>
+  );
+}
 
 export default function Mas() {
+  const now = useNow(60_000);
+  const { tasks } = useCerebro();
+  const generalCount = tasks.filter((t) => isInboxTask(t) && inboxBucket(t, now) === "general").length;
+
+  const semana: Section[] = [
+    { to: "/planificador", icon: CalendarRange, title: "Planificador", desc: "Tus próximas semanas, exámenes y fechas clave." },
+    { to: "/inbox", icon: ClipboardCheck, title: "Inbox general y revisión", desc: "Se vacía el domingo, cosa a cosa.", badge: generalCount },
+  ];
+  const resto: Section[] = [
+    { to: "/proyectos", icon: FolderKanban, title: "Proyectos", desc: "Asignaturas, agencia, sueños y línea temporal." },
+    { to: "/biblioteca", icon: Library, title: "Biblioteca", desc: "Libros, pelis, series y podcasts." },
+    { to: "/archivo", icon: Archive, title: "Archivo", desc: "Notas, ideas y referencias." },
+    { to: "/salud", icon: HeartPulse, title: "Salud", desc: "Comida, agua, actividad y medidas." },
+    { to: "/viajes", icon: Plane, title: "Viajes", desc: "Países visitados y por visitar." },
+    { to: "/finanzas", icon: Wallet, title: "Finanzas", desc: "Gastos, ingresos y categorías." },
+    { to: "/objetivos", icon: History, title: "Evolución temporal", desc: "Tu yo de antes comparado con el de ahora." },
+  ];
+
   return (
     <PageShell title="Más" subtitle="Todo lo demás, para cuando lo necesites.">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {SECTIONS.map((s) => (
-          <Link
-            key={s.to}
-            to={s.to}
-            className={cn(CARD, "group flex items-start gap-3 transition-colors hover:border-primary/40")}
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <s.icon className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold">{s.title}</p>
-              <p className="text-xs text-muted-foreground">{s.desc}</p>
-            </div>
-          </Link>
-        ))}
+      <h2 className="mb-2 text-xs font-semibold text-muted-foreground">Tu semana</h2>
+      <div className="mb-6 grid gap-3">
+        {semana.map((s) => <SectionCard key={s.to} s={s} big />)}
       </div>
+
+      <h2 className="mb-2 text-xs font-semibold text-muted-foreground">Tu segundo cerebro</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {resto.map((s) => <SectionCard key={s.to} s={s} />)}
+      </div>
+
+      <Link to="/historial" className="mt-8 flex items-center justify-center gap-2 text-xs text-muted-foreground hover:text-foreground">
+        <RotateCcw className="h-3.5 w-3.5" /> Recuperar una versión anterior de tus datos
+      </Link>
     </PageShell>
   );
 }
