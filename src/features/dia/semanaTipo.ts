@@ -17,13 +17,18 @@ export interface FixedBlock {
   kcal?: number;
 }
 
-/** Calorías de un bloque: las que tenga puestas o una estimación por su nombre. */
-export function kcalFor(b: FixedBlock): number {
+/** Calorías de un bloque: las que tenga puestas o una estimación por su nombre
+ *  (para el fútbol se usa tu último peso de Salud, si lo hay). */
+export function kcalFor(b: FixedBlock, weightKg?: number): number {
   if (typeof b.kcal === "number") return b.kcal;
   const t = b.title.toLowerCase();
   if (/gym|gimnas/.test(t)) return 450;
   if (/piscina|nata|nadar/.test(t)) return 350;
-  if (/f[uú]tbol/.test(t)) return 900;
+  if (/f[uú]tbol/.test(t)) {
+    // 2 h casi sin descanso (MET ≈ 8) + unos 15 min de calentamiento (MET ≈ 4).
+    const kg = weightKg && weightKg > 30 ? weightKg : 75;
+    return Math.round((kg * (8 * 2 + 4 * 0.25)) / 10) * 10;
+  }
   if (/cinta|correr|cardio|bici/.test(t)) return 200;
   return 0;
 }

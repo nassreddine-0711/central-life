@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useHealth } from "@/features/health/HealthContext";
 import { useDia } from "../DiaContext";
 import { kcalFor, WEEKDAY_SHORT, type FixedBlock } from "../semanaTipo";
 
@@ -11,6 +12,8 @@ const uid = () => `fx-${Math.random().toString(36).slice(2, 9)}`;
 
 export function SemanaTipoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { fixedBlocks, setFixedBlocks } = useDia();
+  const { weights } = useHealth();
+  const weightKg = weights.length ? weights[weights.length - 1].weight : undefined;
 
   const patch = (id: string, p: Partial<FixedBlock>) =>
     setFixedBlocks(fixedBlocks.map((b) => (b.id === id ? { ...b, ...p } : b)));
@@ -68,7 +71,7 @@ export function SemanaTipoDialog({ open, onClose }: { open: boolean; onClose: ()
                   inputMode="numeric"
                   min={0}
                   value={b.kcal ?? ""}
-                  placeholder={String(kcalFor(b))}
+                  placeholder={String(kcalFor(b, weightKg))}
                   onChange={(e) => patch(b.id, { kcal: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })}
                   className="h-8 w-[90px] text-xs"
                 />

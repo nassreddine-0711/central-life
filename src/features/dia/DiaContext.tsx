@@ -151,6 +151,7 @@ export function DiaProvider({ children }: { children: ReactNode }) {
   }, [tasks]);
 
   const { getDayStats, hydrationGoal, setGlassesOn, addActivityOn, removeActivityOn } = health;
+  const weightKg = health.weights.length ? health.weights[health.weights.length - 1].weight : undefined;
 
   const log = useCallback((d: Date): DayLog => state[dayKey(d)] ?? {}, [state]);
   const taskDoneOn = useCallback((d: Date) => taskDays.has(dayKey(d)), [taskDays]);
@@ -252,7 +253,7 @@ export function DiaProvider({ children }: { children: ReactNode }) {
   const toggleFixedDone = useCallback((d: Date, block: FixedBlock) => {
     const k = dayKey(d);
     const done = isFixedDone(d, block);
-    const kcal = kcalFor(block);
+    const kcal = kcalFor(block, weightKg);
     if (kcal > 0) {
       if (done) removeActivityOn(k, fxActivityId(block.id));
       else addActivityOn(k, { id: fxActivityId(block.id), type: niceTitle(block.title), kcal });
@@ -266,7 +267,7 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     if (!done && (state[k]?.skipFixed ?? []).includes(block.id)) {
       patchDay(d, (l) => ({ ...l, skipFixed: (l.skipFixed ?? []).filter((x) => x !== block.id) }));
     }
-  }, [isFixedDone, removeActivityOn, addActivityOn, patchDay, state]);
+  }, [isFixedDone, removeActivityOn, addActivityOn, patchDay, state, weightKg]);
 
   /* ---------- Días libres y revisión semanal ---------- */
   const isRest = useCallback((d: Date) => !!state[dayKey(d)]?.rest, [state]);
