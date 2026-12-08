@@ -12,6 +12,7 @@ import { TravelProvider } from "@/features/travel/TravelContext";
 import { KnowledgeProvider } from "@/features/knowledge/KnowledgeContext";
 import { AudiovisualProvider } from "@/features/knowledge/AudiovisualContext";
 import { CerebroProvider } from "@/features/cerebro/CerebroContext";
+import { DiaProvider } from "@/features/dia/DiaContext";
 import Login from "./pages/Login";
 import Salud from "./pages/Salud.tsx";
 import Viajes from "./pages/Viajes.tsx";
@@ -21,6 +22,10 @@ import Cerebro from "./pages/Cerebro.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Recuperar from "./pages/Recuperar.tsx";
 import Historial from "./pages/Historial.tsx";
+import Ahora from "./pages/Ahora.tsx";
+import Hoy from "./pages/Hoy.tsx";
+import Bandeja from "./pages/Bandeja.tsx";
+import Mas from "./pages/Mas.tsx";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -45,13 +50,18 @@ function AppRoutes() {
           <KnowledgeProvider>
             <AudiovisualProvider>
               <CerebroProvider>
+                <DiaProvider>
                 <TooltipProvider>
                   <Toaster />
                   <Sonner />
                   <BrowserRouter>
                     <Routes>
                       <Route element={<AppLayout />}>
-                        <Route path="/" element={<Navigate to="/cerebro" replace />} />
+                        <Route path="/" element={<Navigate to="/ahora" replace />} />
+                        <Route path="/ahora" element={<Ahora />} />
+                        <Route path="/hoy" element={<Hoy />} />
+                        <Route path="/bandeja" element={<Bandeja />} />
+                        <Route path="/mas" element={<Mas />} />
                         <Route path="/salud" element={<Salud />} />
                         <Route path="/conocimiento" element={<Navigate to="/cerebro" replace />} />
                         <Route path="/viajes" element={<Viajes />} />
@@ -65,6 +75,7 @@ function AppRoutes() {
                     </Routes>
                   </BrowserRouter>
                 </TooltipProvider>
+                </DiaProvider>
               </CerebroProvider>
             </AudiovisualProvider>
           </KnowledgeProvider>

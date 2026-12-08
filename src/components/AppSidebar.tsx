@@ -10,13 +10,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { navItems } from "@/config/nav";
+import { navItems, isNavActive } from "@/config/nav";
 
 export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const { pathname } = useLocation();
-  const isActive = (path: string) => pathname === path;
+  const isActive = (path: string) => isNavActive(path, pathname);
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border shrink-0 z-40">

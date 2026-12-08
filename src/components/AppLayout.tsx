@@ -2,14 +2,15 @@ import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { navItems } from "@/config/nav";
+import { navItems, isNavActive } from "@/config/nav";
+import { TaskDialog, NoteSheet, QuickCaptureDrawer } from "@/features/cerebro/Dialogs";
 
 function BottomNav() {
   const { pathname } = useLocation();
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 flex h-16 items-stretch border-t border-border/40 bg-background/90 backdrop-blur-xl md:hidden safe-bottom">
       {navItems.map((item) => {
-        const active = pathname === item.url;
+        const active = isNavActive(item.url, pathname);
         return (
           <NavLink
             key={item.url}
@@ -58,6 +59,11 @@ export default function AppLayout() {
       </div>
 
       <BottomNav />
+
+      {/* Ventanas de tareas/notas, disponibles en todas las pantallas */}
+      <TaskDialog />
+      <NoteSheet />
+      <QuickCaptureDrawer />
     </SidebarProvider>
   );
 }

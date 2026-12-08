@@ -40,6 +40,9 @@ const MODULES: { key: string; label: string }[] = [
   { key: "cerebro_dreams", label: "Sueños" },
   { key: "cerebro_dreams_config", label: "Configuración de sueños" },
   { key: "cerebro_routines", label: "Horario / rutinas" },
+  { key: "cerebro_daily_plan", label: "Vista diaria (franjas)" },
+  { key: "cerebro_habits", label: "Hábitos (vista diaria)" },
+  { key: "dia_log", label: "Rezos y día mínimo" },
 ];
 
 type Version = { id: number; data: Json; archived_at: string };

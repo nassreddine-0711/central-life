@@ -3,10 +3,16 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { AccionEnfoquePanel } from "@/features/cerebro/panels/AccionEnfoquePanel";
 import { BibliotecaPanel } from "@/features/cerebro/panels/BibliotecaPanel";
 import { ArchivoPanel } from "@/features/cerebro/panels/ArchivoPanel";
-import { TaskDialog, NoteSheet, QuickCaptureDrawer } from "@/features/cerebro/Dialogs";
+import { useSearchParams } from "react-router-dom";
 import "@/features/knowledge/atelier.css";
 
+const TABS = ["accion", "biblioteca", "archivo"];
+
 function CerebroShell() {
+  // Permite abrir una pestaña concreta desde "Más" (p. ej. /cerebro?tab=biblioteca).
+  const [params] = useSearchParams();
+  const requested = params.get("tab");
+  const initialTab = requested && TABS.includes(requested) ? requested : "accion";
   return (
     <div className="w-full px-4 py-8 md:px-8 md:py-12">
       {/* Header */}
@@ -24,7 +30,7 @@ function CerebroShell() {
       </header>
 
       {/* Main tabs */}
-      <Tabs defaultValue="accion" className="w-full">
+      <Tabs key={initialTab} defaultValue={initialTab} className="w-full">
         <div className="mb-6 flex justify-center overflow-x-auto">
           <TabsList className="inline-flex h-auto items-center gap-1 rounded-full border border-neutral-200 bg-white p-1 shadow-sm">
             <TabsTrigger value="accion" className="rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-widest text-neutral-600 transition data-[state=active]:bg-gradient-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-glow whitespace-nowrap">
@@ -44,10 +50,7 @@ function CerebroShell() {
         <TabsContent value="archivo"><ArchivoPanel /></TabsContent>
       </Tabs>
 
-      {/* Mounted modals */}
-      <TaskDialog />
-      <NoteSheet />
-      <QuickCaptureDrawer />
+      {/* Las ventanas de tareas/notas ahora se montan en AppLayout, para todas las pantallas. */}
     </div>
   );
 }

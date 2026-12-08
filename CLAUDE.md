@@ -65,6 +65,26 @@ supabase/config.toml  # solo project_id
                         # puede no reflejar el estado actual del código)
 ```
 
+## Sistema diario (menú principal, desde dic 2026)
+
+El menú (`nav.ts`) ya solo muestra 4 pantallas pensadas para el día a día; el resto
+de secciones siguen existiendo igual y se abren desde **Más**:
+
+| Menú    | Ruta       | Página              | Qué hace |
+|---|---|---|---|
+| Ahora   | `/ahora`   | `pages/Ahora.tsx`   | Una sola cosa: el rezo de ahora y la tarea que toca. `/` redirige aquí. |
+| Hoy     | `/hoy`     | `pages/Hoy.tsx`     | El día en 4 tramos marcados por los rezos (usa `Task.dayPart`). |
+| Bandeja | `/bandeja` | `pages/Bandeja.tsx` | Captura rápida (tareas con `inbox: true`) y pasar a Hoy. |
+| Más     | `/mas`     | `pages/Mas.tsx`     | Accesos a Second Brain (`?tab=`), Salud, Viajes, Finanzas, etc. |
+
+- Lógica en `src/features/dia/`: `prayerTimes.ts` (cálculo propio de los rezos de
+  Barcelona, método Liga Mundial Musulmana, verificado contra la librería `adhan`),
+  `dayParts.ts` (tramos), `DiaContext.tsx` (rezos marcados, día mínimo, día malo;
+  módulo Supabase `dia_log`), `components.tsx`.
+- Las ventanas de tareas/notas (`TaskDialog`, `NoteSheet`, `QuickCaptureDrawer`) se
+  montan ahora en `AppLayout` para que funcionen en todas las pantallas.
+- Pendiente (fase 2): avisos push y modo exámenes.
+
 ## Secciones / features (nav.ts)
 
 | Título (menú) | Ruta          | Página                  | Feature/Context                          |
