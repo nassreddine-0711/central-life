@@ -2,7 +2,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { HeartPulse, Activity, LineChart as LineChartIcon } from "lucide-react";
 import { EnergyBalanceCore } from "@/features/health/EnergyBalanceCore";
-import { FoodIntakeCard } from "@/features/health/FoodIntakeCard";
+import { ComidasCard } from "@/features/health/comidas/ComidasCard";
 import { ActivityCard } from "@/features/health/ActivityCard";
 import { HydrationTracker } from "@/features/health/HydrationTracker";
 import { EvolutionChart } from "@/features/health/EvolutionChart";
@@ -68,7 +68,7 @@ const Salud = () => {
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <FoodIntakeCard />
+              <ComidasCard />
               <DailySummary />
             </div>
           </motion.section>

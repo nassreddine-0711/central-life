@@ -102,7 +102,14 @@ de secciones siguen existiendo igual y se abren desde **Más**:
 - **Evolución temporal**: las fotos viven en `features/versions/SnapshotsContext.tsx` (módulo Supabase
   `versions_snapshots`, espejo en `versions.snapshots.v1`); se toma una sola cada 90 días, 20 s después
   de abrir la app. `snapshots.ts` lee de los contextos vivos (antes leía claves viejas y salía vacío).
-- Pendiente: fase 4 (comidas), fase 5 (habilidades, archivo, notas unificadas, quitar audio/Google, avisos push).
+- **Comidas** (Salud → tarjeta `features/health/comidas/ComidasCard.tsx`, sustituye en la página a
+  `FoodIntakeCard`, que sigue en el código): "te quedan X kcal" para perder grasa (base × 1,3 + entreno −
+  `kcalDeficit`, nunca por debajo de la base), habituales de 1 toque (`favorites` + lo más usado), platos
+  típicos marroquíes y de siempre (`dishes.ts`, valores aproximados), alimentos sueltos (`FOOD_DB`), porciones
+  ½–3 (la media se apunta como "½ nombre"), crear/editar platos con icono, foto e ingredientes (`CustomFood`
+  ampliado; editar un típico guarda una copia con `presetId`). Foto con IA (`ai.ts`): Claude Haiku 5.5 desde el
+  navegador con la clave del usuario guardada solo en localStorage (`comidas.ai.key`).
+- Pendiente: fase 5 (habilidades, archivo, notas unificadas, quitar audio/Google, "comer bien", avisos push).
 
 ## Secciones / features (nav.ts)
 

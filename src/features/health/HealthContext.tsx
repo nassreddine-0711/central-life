@@ -18,8 +18,31 @@ export interface ActivityEntry {
   kcal: number;
 }
 
+export interface DishIngredient {
+  name: string;
+  qty: number;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+/** Plato o alimento creado por el usuario. Los campos opcionales llegaron con "Comidas"
+ *  (los alimentos creados antes siguen funcionando igual). */
 export interface CustomFood extends Food {
   id: string;
+  /** Emoji que lo representa. */
+  icon?: string;
+  /** Foto propia (dataURL comprimido). */
+  photo?: string;
+  /** Qué es 1 porción: "1 plato", "1 unidad", "1 bol"… */
+  portion?: string;
+  /** "plato" (por defecto) o "alimento". */
+  kind?: "plato" | "alimento";
+  /** Si es una versión editada de un plato típico, su id. */
+  presetId?: string;
+  /** Si se hizo juntando alimentos. */
+  ingredients?: DishIngredient[];
 }
 
 export interface CustomActivity {
@@ -73,16 +96,27 @@ interface HealthState {
   removeActivityOn: (date: string, id: string) => void;
   foods: FoodEntry[];
   activities: ActivityEntry[];
-  addFood: (f: Omit<FoodEntry, "id">, count?: number) => void;
+  /** Apunta una comida en el día seleccionado. Devuelve los ids creados (para poder deshacer). */
+  addFood: (f: Omit<FoodEntry, "id">, count?: number) => string[];
   removeFood: (id: string) => void;
+  /** Quita varias comidas de un día concreto (p. ej. al pulsar "Deshacer"). */
+  removeFoodsOn: (date: string, ids: string[]) => void;
   addActivity: (a: Omit<ActivityEntry, "id">) => void;
   removeActivity: (id: string) => void;
 
   // dictionaries
   customFoods: CustomFood[];
-  addCustomFood: (f: Food) => void;
+  addCustomFood: (f: Food | Omit<CustomFood, "id">) => string;
+  updateCustomFood: (id: string, patch: Partial<Omit<CustomFood, "id">>) => void;
   removeCustomFood: (id: string) => void;
   allFoods: Food[];
+
+  /** Comidas habituales fijadas (claves de plato, ver features/health/comidas/dishes.ts). */
+  favorites: string[];
+  toggleFavorite: (key: string) => void;
+  /** Déficit diario para perder grasa (kcal por debajo de lo que gastas). */
+  kcalDeficit: number;
+  setKcalDeficit: (n: number) => void;
 
   customActivities: CustomActivity[];
   addCustomActivity: (a: Omit<CustomActivity, "id">) => void;
@@ -143,6 +177,8 @@ interface HealthPersistedData {
   hiddenPresets: string[];
   records: Record<string, DailyRecord>;
   weights: WeightEntry[];
+  favorites?: string[];
+  kcalDeficit?: number;
 }
 
 export function HealthProvider({ children }: { children: ReactNode }) {
@@ -153,6 +189,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   const [customFoods, setCustomFoods] = useState<CustomFood[]>([]);
   const [customActivities, setCustomActivities] = useState<CustomActivity[]>([]);
   const [hiddenPresets, setHiddenPresets] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [kcalDeficit, setKcalDeficitState] = useState<number>(400);
 
   const [records, setRecords] = useState<Record<string, DailyRecord>>({});
   const [weights, setWeights] = useState<WeightEntry[]>(seedWeights);
@@ -164,7 +202,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   const healthData: HealthPersistedData = {
     bmr, hydrationGoal, glassMl,
     customFoods, customActivities, hiddenPresets,
-    records, weights,
+    records, weights, favorites, kcalDeficit,
   };
 
   useSupabaseSync<HealthPersistedData>("health", healthData, (loaded) => {
@@ -176,6 +214,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     if (loaded.hiddenPresets !== undefined)    setHiddenPresets(loaded.hiddenPresets);
     if (loaded.records !== undefined)          setRecords(loaded.records);
     if (loaded.weights !== undefined)          setWeights(loaded.weights);
+    if (loaded.favorites !== undefined)        setFavorites(loaded.favorites);
+    if (loaded.kcalDeficit !== undefined)      setKcalDeficitState(loaded.kcalDeficit);
   });
 
   // ── Auto-detect day change ──────────────────────────────────────────────
@@ -257,7 +297,14 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       const prev = r[selectedDate] ?? { foods: [], activities: [], glasses: 0 };
       return { ...r, [selectedDate]: { ...prev, foods: [...prev.foods, ...newItems] } };
     });
+    return newItems.map((x) => x.id);
   };
+  const removeFoodsOn = (date: string, ids: string[]) =>
+    setRecords((r) => {
+      const prev = r[date];
+      if (!prev) return r;
+      return { ...r, [date]: { ...prev, foods: prev.foods.filter((x) => !ids.includes(x.id)) } };
+    });
   const removeFood = (id: string) =>
     updateSelected({ foods: current.foods.filter((x) => x.id !== id) });
 
@@ -266,10 +313,18 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   const removeActivity = (id: string) =>
     updateSelected({ activities: current.activities.filter((x) => x.id !== id) });
 
-  const addCustomFood = (f: Food) =>
-    setCustomFoods((s) => [{ ...f, id: crypto.randomUUID() }, ...s]);
+  const addCustomFood = (f: Food | Omit<CustomFood, "id">) => {
+    const id = crypto.randomUUID();
+    setCustomFoods((s) => [{ ...f, id }, ...s]);
+    return id;
+  };
+  const updateCustomFood = (id: string, patch: Partial<Omit<CustomFood, "id">>) =>
+    setCustomFoods((s) => s.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const removeCustomFood = (id: string) =>
     setCustomFoods((s) => s.filter((x) => x.id !== id));
+  const toggleFavorite = (key: string) =>
+    setFavorites((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]));
+  const setKcalDeficit = (n: number) => setKcalDeficitState(Math.max(0, Math.min(1000, Math.round(n))));
 
   const addCustomActivity = (a: Omit<CustomActivity, "id">) =>
     setCustomActivities((s) => [{ ...a, id: crypto.randomUUID() }, ...s]);
@@ -290,7 +345,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
     );
 
     const allFoods: Food[] = [
-      ...customFoods.map(({ id, ...rest }) => rest),
+      ...customFoods.map(({ name, kcal, protein, carbs, fat }) => ({ name, kcal, protein, carbs, fat })),
       ...FOOD_DB,
     ];
 
@@ -308,8 +363,9 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       removeActivityOn,
       foods: current.foods,
       activities: current.activities,
-      addFood, removeFood, addActivity, removeActivity,
-      customFoods, addCustomFood, removeCustomFood, allFoods,
+      addFood, removeFood, removeFoodsOn, addActivity, removeActivity,
+      customFoods, addCustomFood, updateCustomFood, removeCustomFood, allFoods,
+      favorites, toggleFavorite, kcalDeficit, setKcalDeficit,
       customActivities, addCustomActivity, removeCustomActivity,
       hiddenPresets, hidePreset, restorePresets,
       consumed, burned, balance, macros,
@@ -340,7 +396,7 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bmr, hydrationGoal, glassMl, customFoods, customActivities, hiddenPresets, records, weights, today, selectedDate]);
+  }, [bmr, hydrationGoal, glassMl, customFoods, customActivities, hiddenPresets, records, weights, today, selectedDate, favorites, kcalDeficit]);
 
   return <HealthContext.Provider value={value}>{children}</HealthContext.Provider>;
 }
