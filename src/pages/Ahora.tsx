@@ -41,8 +41,11 @@ export default function Ahora() {
   const task = partTasks[0];
   const inbox = tasks.filter((t) => isInboxTask(t) && inboxBucket(t, now) === "bandeja").sort(newestFirst).slice(0, 3);
 
-  // Lo fijo de la semana tipo que está pasando ahora mismo (gym, piscina…).
-  const fixedNow = dia.fixedOn(now).find((o) => now >= o.start && now < o.end);
+  // Lo fijo de la semana tipo que está pasando ahora mismo (gym, piscina…), si aún no está hecho.
+  const todayFixed = dia.fixedOn(now);
+  const fixedNow = todayFixed.find((o) => now >= o.start && now < o.end && !dia.isFixedDone(now, o.block));
+  // Lo último fijo que ya terminó y no se ha marcado: se pregunta si se hizo.
+  const fixedAsk = todayFixed.filter((o) => o.end <= now && !dia.isFixedDone(now, o.block)).pop();
 
   // La próxima fecha clave (examen, entrega…): da urgencia, que es lo que te mueve.
   const nextKeyDate = tasks
@@ -113,6 +116,21 @@ export default function Ahora() {
         </div>
       )}
 
+      {fixedAsk && !fixedNow && (
+        <div className={cn(CARD, "mb-4 flex flex-wrap items-center justify-between gap-3 py-3")}>
+          <p className="text-sm">
+            ¿Hiciste <strong>{fixedAsk.block.title}</strong>{" "}
+            <span className="font-mono text-xs text-muted-foreground">{fixedAsk.block.start}–{fixedAsk.block.end}</span>?
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => dia.toggleFixedDone(now, fixedAsk.block)} className="gap-1.5">
+              <Check className="h-3.5 w-3.5" /> Sí
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => dia.toggleSkipFixed(now, fixedAsk.block.id)}>No</Button>
+          </div>
+        </div>
+      )}
+
       {reviewDue && !badDay && (
         <Link to="/revision" className={cn(CARD, "mb-4 flex items-center justify-between gap-3 border-primary/40 transition-colors hover:bg-primary/5")}>
           <span className="flex items-center gap-3">
@@ -143,6 +161,12 @@ export default function Ahora() {
           <p className="text-xs text-muted-foreground">Ahora toca</p>
           <p className="mt-2 text-2xl font-semibold md:text-3xl">{fixedNow.block.title}</p>
           <p className="mt-1 text-sm text-muted-foreground">Hasta las {fixedNow.block.end}</p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <Button size="lg" onClick={() => dia.toggleFixedDone(now, fixedNow.block)} className="gap-2">
+              <Check className="h-4 w-4" /> Hecho
+            </Button>
+            <Button size="lg" variant="ghost" onClick={() => dia.toggleSkipFixed(now, fixedNow.block.id)}>Hoy no</Button>
+          </div>
           {task && <p className="mt-4 text-xs text-muted-foreground">Después: {task.title}</p>}
         </div>
       ) : task ? (

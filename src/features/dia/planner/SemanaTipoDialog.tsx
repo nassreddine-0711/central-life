@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useDia } from "../DiaContext";
-import { WEEKDAY_SHORT, type FixedBlock } from "../semanaTipo";
+import { kcalFor, WEEKDAY_SHORT, type FixedBlock } from "../semanaTipo";
 
 const uid = () => `fx-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -25,6 +25,7 @@ export function SemanaTipoDialog({ open, onClose }: { open: boolean; onClose: ()
         <DialogHeader><DialogTitle>Semana tipo</DialogTitle></DialogHeader>
         <p className="-mt-2 text-sm text-muted-foreground">
           Lo que se repite cada semana. Sale solo en Hoy y en el Planificador. Si un día no toca, quítalo desde allí con la ×.
+          Al marcarlo como hecho se apunta en Salud con sus calorías (0 = no se apunta).
         </p>
         <div className="space-y-3">
           {fixedBlocks.map((b) => (
@@ -59,6 +60,19 @@ export function SemanaTipoDialog({ open, onClose }: { open: boolean; onClose: ()
                   <span className="text-muted-foreground">–</span>
                   <Input type="time" value={b.end} onChange={(e) => patch(b.id, { end: e.target.value })} className="h-8 w-[92px] text-xs" />
                 </div>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span>Calorías al hacerlo</span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={b.kcal ?? ""}
+                  placeholder={String(kcalFor(b))}
+                  onChange={(e) => patch(b.id, { kcal: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })}
+                  className="h-8 w-[90px] text-xs"
+                />
+                <span>kcal</span>
               </div>
             </div>
           ))}

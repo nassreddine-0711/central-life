@@ -15,7 +15,9 @@ import { useCerebro } from "@/features/cerebro/CerebroContext";
 import { useHealth } from "@/features/health/HealthContext";
 import { PRAYER_ORDER, type PrayerKey } from "./prayerTimes";
 import { partAt } from "./dayParts";
-import { atTime, DEFAULT_FIXED_BLOCKS, isDefaultBlocks, weekdayIndex, type FixedBlock } from "./semanaTipo";
+import {
+  atTime, DEFAULT_FIXED_BLOCKS, fxActivityId, isDefaultBlocks, kcalFor, niceTitle, weekdayIndex, type FixedBlock,
+} from "./semanaTipo";
 
 export type MinimumKey = "tarea" | "movimiento" | "agua" | "dientes" | "sinMovil";
 
@@ -35,6 +37,9 @@ export interface DayLog {
   rest?: boolean;
   /** Bloques de la semana tipo que ese día no tocan (p. ej. no hay gym por un examen). */
   skipFixed?: string[];
+  /** Bloques fijos hechos ese día que no apuntan calorías (p. ej. Jumu'a). Los que sí
+   *  apuntan calorías se dan por hechos si su actividad está en Salud. */
+  fixedDone?: string[];
   /** La revisión semanal se hizo este día. */
   reviewDone?: boolean;
 }
@@ -94,6 +99,9 @@ interface DiaCtx {
   /** Bloques fijos quitados ese día. */
   skippedOn: (d: Date) => FixedOccurrence[];
   toggleSkipFixed: (d: Date, blockId: string) => void;
+  isFixedDone: (d: Date, block: FixedBlock) => boolean;
+  /** Marca/desmarca un bloque fijo como hecho. Si tiene calorías, se apunta (o se quita) en Salud. */
+  toggleFixedDone: (d: Date, block: FixedBlock) => void;
   /* Días libres y revisión semanal */
   isRest: (d: Date) => boolean;
   setRest: (d: Date, on: boolean) => void;
@@ -142,7 +150,7 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     return s;
   }, [tasks]);
 
-  const { getDayStats, hydrationGoal, setGlassesOn } = health;
+  const { getDayStats, hydrationGoal, setGlassesOn, addActivityOn, removeActivityOn } = health;
 
   const log = useCallback((d: Date): DayLog => state[dayKey(d)] ?? {}, [state]);
   const taskDoneOn = useCallback((d: Date) => taskDays.has(dayKey(d)), [taskDays]);
@@ -235,6 +243,31 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     });
   }, [patchDay]);
 
+  const isFixedDone = useCallback((d: Date, block: FixedBlock) => {
+    const k = dayKey(d);
+    if (kcalFor(block) > 0) return getDayStats(k).activities.some((a) => a.id === fxActivityId(block.id));
+    return !!state[k]?.fixedDone?.includes(block.id);
+  }, [getDayStats, state]);
+
+  const toggleFixedDone = useCallback((d: Date, block: FixedBlock) => {
+    const k = dayKey(d);
+    const done = isFixedDone(d, block);
+    const kcal = kcalFor(block);
+    if (kcal > 0) {
+      if (done) removeActivityOn(k, fxActivityId(block.id));
+      else addActivityOn(k, { id: fxActivityId(block.id), type: niceTitle(block.title), kcal });
+    } else {
+      patchDay(d, (l) => {
+        const cur = l.fixedDone ?? [];
+        return { ...l, fixedDone: done ? cur.filter((x) => x !== block.id) : [...cur, block.id] };
+      });
+    }
+    // Si estaba quitado para ese día y se marca como hecho, vuelve a contar.
+    if (!done && (state[k]?.skipFixed ?? []).includes(block.id)) {
+      patchDay(d, (l) => ({ ...l, skipFixed: (l.skipFixed ?? []).filter((x) => x !== block.id) }));
+    }
+  }, [isFixedDone, removeActivityOn, addActivityOn, patchDay, state]);
+
   /* ---------- Días libres y revisión semanal ---------- */
   const isRest = useCallback((d: Date) => !!state[dayKey(d)]?.rest, [state]);
   const setRest = useCallback((d: Date, on: boolean) => patchDay(d, (l) => ({ ...l, rest: on })), [patchDay]);
@@ -246,10 +279,11 @@ export function DiaProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DiaCtx>(() => ({
     log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
-    fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed,
+    fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isFixedDone, toggleFixedDone,
     isRest, setRest, markReviewDone, reviewDoneInWeekOf,
   }), [log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
-    fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isRest, setRest, markReviewDone, reviewDoneInWeekOf]);
+    fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isFixedDone, toggleFixedDone,
+    isRest, setRest, markReviewDone, reviewDoneInWeekOf]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

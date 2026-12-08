@@ -117,7 +117,15 @@ export default function Hoy() {
               {(fixed.some((o) => o.part === p) || skipped.some((o) => o.part === p)) && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {fixed.filter((o) => o.part === p).map((o) => (
-                    <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} onSkip={() => dia.toggleSkipFixed(now, o.block.id)} />
+                    <FixedPill
+                      key={o.block.id}
+                      title={o.block.title}
+                      start={o.block.start}
+                      end={o.block.end}
+                      done={dia.isFixedDone(now, o.block)}
+                      onToggleDone={() => dia.toggleFixedDone(now, o.block)}
+                      onSkip={() => dia.toggleSkipFixed(now, o.block.id)}
+                    />
                   ))}
                   {skipped.filter((o) => o.part === p).map((o) => (
                     <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} muted onSkip={() => dia.toggleSkipFixed(now, o.block.id)} />

@@ -13,7 +13,26 @@ export interface FixedBlock {
   start: string;
   /** "HH:mm" */
   end: string;
+  /** Calorías que se apuntan en Salud al marcarlo como hecho. Sin valor = estimación por el nombre; 0 = no se apunta. */
+  kcal?: number;
 }
+
+/** Calorías de un bloque: las que tenga puestas o una estimación por su nombre. */
+export function kcalFor(b: FixedBlock): number {
+  if (typeof b.kcal === "number") return b.kcal;
+  const t = b.title.toLowerCase();
+  if (/gym|gimnas/.test(t)) return 450;
+  if (/piscina|nata|nadar/.test(t)) return 350;
+  if (/f[uú]tbol/.test(t)) return 900;
+  if (/cinta|correr|cardio|bici/.test(t)) return 200;
+  return 0;
+}
+
+/** Id de la actividad que se apunta en Salud para un bloque fijo (uno por día). */
+export const fxActivityId = (blockId: string) => `fx:${blockId}`;
+
+/** "PISCINA" → "Piscina" (para el nombre de la actividad en Salud). */
+export const niceTitle = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s);
 
 /** Lo que salió de tu Google Doc y de tus respuestas. Se puede cambiar cuando quieras. */
 export const DEFAULT_FIXED_BLOCKS: FixedBlock[] = [

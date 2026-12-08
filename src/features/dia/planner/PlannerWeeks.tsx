@@ -301,7 +301,15 @@ function CellContent({ day, part, byCell, projectById, colorOf }: Shared & { day
   return (
     <div className="space-y-1.5">
       {fixed.map((o) => (
-        <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} onSkip={() => dia.toggleSkipFixed(day, o.block.id)} />
+        <FixedPill
+          key={o.block.id}
+          title={o.block.title}
+          start={o.block.start}
+          end={o.block.end}
+          done={dia.isFixedDone(day, o.block)}
+          onToggleDone={() => dia.toggleFixedDone(day, o.block)}
+          onSkip={() => dia.toggleSkipFixed(day, o.block.id)}
+        />
       ))}
       {skipped.map((o) => (
         <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} muted onSkip={() => dia.toggleSkipFixed(day, o.block.id)} />

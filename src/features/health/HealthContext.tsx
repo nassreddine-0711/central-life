@@ -67,6 +67,10 @@ interface HealthState {
   setGlasses: (n: number) => void;
   /** Vasos de agua de un día concreto (YYYY-MM-DD), sin cambiar el día seleccionado. */
   setGlassesOn: (date: string, n: number) => void;
+  /** Añade (o sustituye, si ya hay una con ese id) una actividad en un día concreto. */
+  addActivityOn: (date: string, a: ActivityEntry) => void;
+  /** Quita una actividad de un día concreto. */
+  removeActivityOn: (date: string, id: string) => void;
   foods: FoodEntry[];
   activities: ActivityEntry[];
   addFood: (f: Omit<FoodEntry, "id">, count?: number) => void;
@@ -228,6 +232,18 @@ export function HealthProvider({ children }: { children: ReactNode }) {
   const setGlasses = (n: number) =>
     updateSelected({ glasses: Math.max(0, Math.min(hydrationGoal, n)) });
 
+  const addActivityOn = (date: string, a: ActivityEntry) =>
+    setRecords((r) => {
+      const prev = r[date] ?? { foods: [], activities: [], glasses: 0 };
+      return { ...r, [date]: { ...prev, activities: [...prev.activities.filter((x) => x.id !== a.id), a] } };
+    });
+  const removeActivityOn = (date: string, id: string) =>
+    setRecords((r) => {
+      const prev = r[date];
+      if (!prev) return r;
+      return { ...r, [date]: { ...prev, activities: prev.activities.filter((x) => x.id !== id) } };
+    });
+
   const setGlassesOn = (date: string, n: number) =>
     setRecords((r) => ({
       ...r,
@@ -288,6 +304,8 @@ export function HealthProvider({ children }: { children: ReactNode }) {
       glasses: current.glasses,
       setGlasses,
       setGlassesOn,
+      addActivityOn,
+      removeActivityOn,
       foods: current.foods,
       activities: current.activities,
       addFood, removeFood, addActivity, removeActivity,

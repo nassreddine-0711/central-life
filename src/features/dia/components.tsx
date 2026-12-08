@@ -124,13 +124,31 @@ export function WeekDays({ date }: { date: Date }) {
   );
 }
 
-/** Un bloque fijo de la semana tipo (gym, piscina…). Con onSkip se puede quitar solo ese día. */
-export function FixedPill({ title, start, end, onSkip, muted }: { title: string; start: string; end: string; onSkip?: () => void; muted?: boolean }) {
+/** Un bloque fijo de la semana tipo (gym, piscina…). Se puede marcar como hecho
+ *  (onToggleDone) o quitar solo ese día (onSkip). */
+export function FixedPill({ title, start, end, onSkip, muted, done, onToggleDone }: {
+  title: string; start: string; end: string; onSkip?: () => void; muted?: boolean; done?: boolean; onToggleDone?: () => void;
+}) {
   return (
     <div className={cn(
       "group/fx flex flex-wrap items-center gap-x-1.5 rounded-md border border-dashed border-border bg-muted/40 px-1.5 py-0.5 text-[11px] leading-tight",
+      done && "border-solid border-emerald-500/40 bg-emerald-500/10",
       muted && "opacity-50 line-through",
     )}>
+      {onToggleDone && !muted && (
+        <button
+          type="button"
+          onClick={onToggleDone}
+          aria-label={done ? "Marcar como no hecho" : "Marcar como hecho"}
+          title={done ? "Hecho (toca para desmarcar)" : "Marcar como hecho"}
+          className={cn(
+            "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors",
+            done ? "border-emerald-500 bg-emerald-500 text-white" : "border-muted-foreground/60 hover:border-primary",
+          )}
+        >
+          {done && <Check className="h-2.5 w-2.5" strokeWidth={4} />}
+        </button>
+      )}
       <span className="font-semibold">{title}</span>
       <span className="whitespace-nowrap font-mono text-muted-foreground">{start}–{end}</span>
       {onSkip && (
