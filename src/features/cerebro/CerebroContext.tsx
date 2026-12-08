@@ -55,7 +55,7 @@ interface CerebroCtx {
   addProjectCategory: (name: string, color?: string) => ProjectCategory;
   updateProjectCategory: (id: string, patch: Partial<ProjectCategory>) => void;
   delProjectCategory: (id: string) => void;
-  addProjectUpdate: (projectId: string, text: string) => ProjectUpdate;
+  addProjectUpdate: (projectId: string, text: string, photos?: string[]) => ProjectUpdate;
   delProjectUpdate: (id: string) => void;
   projectUpdatesFor: (projectId: string) => ProjectUpdate[];
   projectNotes: (projectId: string) => Note[];
@@ -605,8 +605,11 @@ export function CerebroProvider({ children }: { children: ReactNode }) {
     setProjects(prev => prev.map(p => p.categoryId === id ? { ...p, categoryId: undefined } : p));
   }, []);
 
-  const addProjectUpdate: CerebroCtx["addProjectUpdate"] = useCallback((projectId, text) => {
-    const u: ProjectUpdate = { id: uid(), projectId, text: text.trim(), createdAt: new Date().toISOString() };
+  const addProjectUpdate: CerebroCtx["addProjectUpdate"] = useCallback((projectId, text, photos) => {
+    const u: ProjectUpdate = {
+      id: uid(), projectId, text: text.trim(), createdAt: new Date().toISOString(),
+      ...(photos && photos.length ? { photos } : {}),
+    };
     setProjectUpdates(prev => [u, ...prev]);
     return u;
   }, []);

@@ -3,7 +3,7 @@ import { ProjectsPanel } from "@/features/cerebro/panels/ProjectsPanel";
 
 export default function Proyectos() {
   return (
-    <SectionPage title="Proyectos" subtitle="Asignaturas, agencia y lo que quieres lograr: sueños, proyectos y línea temporal.">
+    <SectionPage title="Proyectos" subtitle="Asignaturas, agencia y todo lo que estás construyendo. Cada proyecto tiene su resumen, tareas, diario y notas.">
       <ProjectsPanel />
     </SectionPage>
   );

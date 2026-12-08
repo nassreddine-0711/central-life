@@ -13,6 +13,7 @@ import { KnowledgeProvider } from "@/features/knowledge/KnowledgeContext";
 import { AudiovisualProvider } from "@/features/knowledge/AudiovisualContext";
 import { CerebroProvider } from "@/features/cerebro/CerebroContext";
 import { DiaProvider } from "@/features/dia/DiaContext";
+import { SnapshotsProvider } from "@/features/versions/SnapshotsContext";
 import Login from "./pages/Login";
 import Salud from "./pages/Salud.tsx";
 import Viajes from "./pages/Viajes.tsx";
@@ -32,6 +33,7 @@ import Revision from "./pages/Revision.tsx";
 import Proyectos from "./pages/Proyectos.tsx";
 import Biblioteca from "./pages/Biblioteca.tsx";
 import Archivo from "./pages/Archivo.tsx";
+import Rumbo from "./pages/Rumbo.tsx";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -57,6 +59,7 @@ function AppRoutes() {
             <AudiovisualProvider>
               <CerebroProvider>
                 <DiaProvider>
+                <SnapshotsProvider>
                 <TooltipProvider>
                   <Toaster />
                   <Sonner />
@@ -74,6 +77,7 @@ function AppRoutes() {
                         <Route path="/proyectos" element={<Proyectos />} />
                         <Route path="/biblioteca" element={<Biblioteca />} />
                         <Route path="/archivo" element={<Archivo />} />
+                        <Route path="/rumbo" element={<Rumbo />} />
                         <Route path="/salud" element={<Salud />} />
                         <Route path="/conocimiento" element={<Navigate to="/cerebro" replace />} />
                         <Route path="/viajes" element={<Viajes />} />
@@ -87,6 +91,7 @@ function AppRoutes() {
                     </Routes>
                   </BrowserRouter>
                 </TooltipProvider>
+                </SnapshotsProvider>
                 </DiaProvider>
               </CerebroProvider>
             </AudiovisualProvider>

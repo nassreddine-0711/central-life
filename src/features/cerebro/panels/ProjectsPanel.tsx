@@ -22,8 +22,10 @@ import { cn } from "@/lib/utils";
 import { useCerebro } from "../CerebroContext";
 import { Empty, TaskList } from "../TaskComponents";
 import { NoteEditorDialog } from "../ApunteNoteDialog";
-import { SuenosPanel } from "./SuenosPanel";
-import { LineaTemporalPanel } from "./LineaTemporalPanel";
+import { Link, useSearchParams } from "react-router-dom";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DiaryComposer } from "@/features/rumbo/DiaryComposer";
+import { DiaryTimeline } from "@/features/rumbo/DiaryTimeline";
 import {
   Project, ProjectStatus, ProjectStage, PROJECT_STAGES, PROJECT_KANBAN_STATUSES,
   PROJECT_STATUS_LABEL, PROJECT_CAT_PALETTE, Objetivo, WEEKDAY_FULL, RetroResult, RETRO_RESULT_LABEL,
@@ -574,7 +576,7 @@ function TiempoTab({ project }: { project: Project }) {
 }
 
 /* ---------- Pestaña: Diario de retrospectiva ---------- */
-function RetrospectivaTab({ project }: { project: Project }) {
+function RetrospectivaTab({ project, formOnly }: { project: Project; formOnly?: boolean }) {
   const { retroEntriesFor, addRetroEntry, delRetroEntry } = useCerebro();
   const entries = retroEntriesFor(project.id);
   const [wentWell, setWentWell] = useState("");
@@ -612,7 +614,7 @@ function RetrospectivaTab({ project }: { project: Project }) {
         </div>
       </div>
 
-      <div className="space-y-2">
+      {!formOnly && <div className="space-y-2">
         {entries.length === 0 ? <Empty msg="Sin entradas todavía." /> : entries.map(e => (
           <div key={e.id} className="group rounded-xl border bg-card/60 p-3 text-xs">
             <div className="mb-1 flex items-center justify-between">
@@ -630,13 +632,42 @@ function RetrospectivaTab({ project }: { project: Project }) {
             {e.toImprove && <p className="mt-1"><span className="font-semibold">Mejorar:</span> {e.toImprove}</p>}
           </div>
         ))}
+      </div>}
+    </div>
+  );
+}
+
+/* ---------- Sección plegable (para lo que no se usa cada día) ---------- */
+function Fold({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Collapsible className="rounded-xl border bg-card/40">
+      <CollapsibleTrigger className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold hover:bg-accent/20">
+        {icon}{title}<span className="ml-auto text-xs font-normal text-muted-foreground">Mostrar / ocultar</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t px-4 py-4">{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/* ---------- Pestaña: Diario (documentar el proceso: notas, fotos y retrospectivas) ---------- */
+function DiarioTab({ project }: { project: Project }) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
+      <div className="min-w-0 space-y-4">
+        <DiaryComposer projectId={project.id} />
+        <Fold title="Hacer una retrospectiva" icon={<BookOpen className="h-4 w-4 text-amber-500" />}>
+          <RetrospectivaTab project={project} formOnly />
+        </Fold>
+      </div>
+      <div className="min-w-0">
+        <DiaryTimeline projectId={project.id} />
       </div>
     </div>
   );
 }
 
 /* ---------- Pop-up de proyecto abierto (por pestañas) ---------- */
-function ProjectModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export function ProjectModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const { projects, updateProject } = useCerebro();
   const project = projects.find(p => p.id === projectId);
   // Si el proyecto desaparece (p. ej. se acaba de eliminar), cerramos el pop-up.
@@ -663,21 +694,25 @@ function ProjectModal({ projectId, onClose }: { projectId: string; onClose: () =
               <TabsList className="inline-flex h-auto w-max gap-1">
                 <TabsTrigger value="resumen" className="whitespace-nowrap"><CalendarIcon className="mr-1.5 h-3.5 w-3.5" />Resumen</TabsTrigger>
                 <TabsTrigger value="tareas" className="whitespace-nowrap"><ListTodo className="mr-1.5 h-3.5 w-3.5" />Tareas</TabsTrigger>
-                <TabsTrigger value="objetivos" className="whitespace-nowrap"><Target className="mr-1.5 h-3.5 w-3.5" />Objetivos</TabsTrigger>
+                <TabsTrigger value="diario" className="whitespace-nowrap"><BookOpen className="mr-1.5 h-3.5 w-3.5" />Diario</TabsTrigger>
                 <TabsTrigger value="notas" className="whitespace-nowrap"><FileText className="mr-1.5 h-3.5 w-3.5" />Notas</TabsTrigger>
-                <TabsTrigger value="presupuesto" className="whitespace-nowrap"><Wallet className="mr-1.5 h-3.5 w-3.5" />Presupuesto</TabsTrigger>
-                <TabsTrigger value="tiempo" className="whitespace-nowrap"><Clock className="mr-1.5 h-3.5 w-3.5" />Tiempo</TabsTrigger>
-                <TabsTrigger value="retro" className="whitespace-nowrap"><BookOpen className="mr-1.5 h-3.5 w-3.5" />Retrospectiva</TabsTrigger>
               </TabsList>
             </div>
 
-            <TabsContent value="resumen" className="mt-0"><ResumenTab project={project} onClose={onClose} /></TabsContent>
+            <TabsContent value="resumen" className="mt-0 space-y-6">
+              <ResumenTab project={project} onClose={onClose} />
+              <div>
+                <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Target className="h-4 w-4 text-primary" />Objetivos</h3>
+                <ObjetivosTab project={project} />
+              </div>
+              <div className="space-y-3">
+                <Fold title="Presupuesto" icon={<Wallet className="h-4 w-4 text-primary" />}><PresupuestoTab project={project} /></Fold>
+                <Fold title="Tiempo dedicado" icon={<Clock className="h-4 w-4 text-primary" />}><TiempoTab project={project} /></Fold>
+              </div>
+            </TabsContent>
             <TabsContent value="tareas" className="mt-0"><TareasTab project={project} /></TabsContent>
-            <TabsContent value="objetivos" className="mt-0"><ObjetivosTab project={project} /></TabsContent>
+            <TabsContent value="diario" className="mt-0"><DiarioTab project={project} /></TabsContent>
             <TabsContent value="notas" className="mt-0"><NotasTab project={project} /></TabsContent>
-            <TabsContent value="presupuesto" className="mt-0"><PresupuestoTab project={project} /></TabsContent>
-            <TabsContent value="tiempo" className="mt-0"><TiempoTab project={project} /></TabsContent>
-            <TabsContent value="retro" className="mt-0"><RetrospectivaTab project={project} /></TabsContent>
           </Tabs>
         </div>
       </DialogContent>
@@ -782,40 +817,26 @@ function ProjectsKanbanPanel({ openProjectId, setOpenProjectId }: { openProjectI
   );
 }
 
-/* ---------- Panel principal: Sueños | Proyectos | Línea temporal ---------- */
+/* ---------- Panel principal: el taller de proyectos (los sueños y la línea temporal viven en Rumbo) ---------- */
 export function ProjectsPanel() {
-  const [tab, setTab] = useState("proyectos");
-  const [openProjectId, setOpenProjectId] = useState<string | null>(null);
-  const [focusDreamId, setFocusDreamId] = useState<string | null>(null);
-
-  const openProject = (id: string) => { setTab("proyectos"); setOpenProjectId(id); };
-  const openDream = (id: string) => { setTab("suenos"); setFocusDreamId(id); };
+  // ?p=<id> abre directamente un proyecto (p. ej. desde Rumbo o el Planificador).
+  const [params, setParams] = useSearchParams();
+  const [openProjectId, setOpenProjectIdState] = useState<string | null>(() => params.get("p"));
+  const setOpenProjectId = (id: string | null) => {
+    setOpenProjectIdState(id);
+    if (!id && params.get("p")) { params.delete("p"); setParams(params, { replace: true }); }
+  };
 
   return (
-    <Tabs value={tab} onValueChange={setTab} className="w-full">
-      <div className="mb-4 -mx-1 overflow-x-auto px-1">
-        <TabsList className="inline-flex h-auto w-max gap-1">
-          <TabsTrigger value="suenos" className="whitespace-nowrap">
-            <Mountain className="mr-2 h-4 w-4" />Sueños
-          </TabsTrigger>
-          <TabsTrigger value="proyectos" className="whitespace-nowrap">
-            <FolderKanban className="mr-2 h-4 w-4" />Proyectos
-          </TabsTrigger>
-          <TabsTrigger value="linea-temporal" className="whitespace-nowrap">
-            <Hourglass className="mr-2 h-4 w-4" />Línea temporal
-          </TabsTrigger>
-        </TabsList>
-      </div>
-
-      <TabsContent value="suenos" className="mt-0">
-        <SuenosPanel onOpenProject={openProject} focusDreamId={focusDreamId} onFocusHandled={() => setFocusDreamId(null)} />
-      </TabsContent>
-      <TabsContent value="proyectos" className="mt-0">
-        <ProjectsKanbanPanel openProjectId={openProjectId} setOpenProjectId={setOpenProjectId} />
-      </TabsContent>
-      <TabsContent value="linea-temporal" className="mt-0">
-        <LineaTemporalPanel onOpenDream={openDream} onOpenProject={openProject} />
-      </TabsContent>
-    </Tabs>
+    <div className="space-y-4">
+      <Link
+        to="/rumbo"
+        className="flex items-center gap-2 rounded-xl border border-dashed border-border px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+      >
+        <Mountain className="h-4 w-4 text-primary" />
+        Tus sueños, tu línea temporal y tu progreso están ahora en <strong className="text-foreground">Rumbo</strong>.
+      </Link>
+      <ProjectsKanbanPanel openProjectId={openProjectId} setOpenProjectId={setOpenProjectId} />
+    </div>
   );
 }

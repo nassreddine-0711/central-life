@@ -94,8 +94,15 @@ de secciones siguen existiendo igual y se abren desde **Más**:
 - Agua y movimiento del día mínimo se conectan con Salud (`useHealth().setGlassesOn`, `getDayStats`).
 - Second Brain ya no tiene pestañas: `/cerebro` redirige; Proyectos, Biblioteca y Archivo tienen ruta
   propia. `AccionEnfoquePanel`, `DayView` y `RutinasPanel` quedan sin usar (datos intactos).
-- Pendiente: fase 3 (Rumbo: sueños, proyectos con diario, logros, evolución), fase 4 (comidas),
-  fase 5 (habilidades, archivo, notas unificadas, quitar audio/Google, avisos push).
+- **Rumbo** (`/rumbo`, `pages/Rumbo.tsx` + `features/rumbo/`): una página para la motivación con
+  Sueños (`SuenosPanel`, mega contador), proyectos en curso con progreso y diario (`ProjectUpdate` con
+  `photos` comprimidas), logros, "tu yo de hace unos meses" y la línea temporal. Proyectos (`/proyectos`)
+  queda solo con el kanban; `?p=<id>` abre un proyecto. `ProjectModal` (exportado) tiene 4 pestañas:
+  Resumen (con Objetivos, y Presupuesto/Tiempo plegados), Tareas, Diario (con Retrospectiva), Notas.
+- **Evolución temporal**: las fotos viven en `features/versions/SnapshotsContext.tsx` (módulo Supabase
+  `versions_snapshots`, espejo en `versions.snapshots.v1`); se toma una sola cada 90 días, 20 s después
+  de abrir la app. `snapshots.ts` lee de los contextos vivos (antes leía claves viejas y salía vacío).
+- Pendiente: fase 4 (comidas), fase 5 (habilidades, archivo, notas unificadas, quitar audio/Google, avisos push).
 
 ## Secciones / features (nav.ts)
 

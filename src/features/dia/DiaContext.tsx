@@ -91,6 +91,8 @@ interface DiaCtx {
   setBadDay: (d: Date, on: boolean) => void;
   status: (d: Date) => DayStatus;
   week: (d: Date) => { days: { date: Date; won: boolean; future: boolean; today: boolean }[]; wins: number };
+  /** Todos los días ganados (yyyy-MM-dd). */
+  wonDays: () => string[];
   /* Semana tipo */
   fixedBlocks: FixedBlock[];
   setFixedBlocks: (v: FixedBlock[]) => void;
@@ -213,6 +215,11 @@ export function DiaProvider({ children }: { children: ReactNode }) {
     return { days, wins: days.filter((x) => x.won).length };
   }, [status]);
 
+  const wonDays = useCallback(() => Object.keys(state).filter((k) => {
+    const [y, m, d] = k.split("-").map(Number);
+    return !!y && status(new Date(y, m - 1, d, 12)).won;
+  }), [state, status]);
+
   /* ---------- Semana tipo ---------- */
   const setFixedBlocks = useCallback((v: FixedBlock[]) => setFixedBlocksState(v), []);
 
@@ -279,10 +286,10 @@ export function DiaProvider({ children }: { children: ReactNode }) {
   }, [state]);
 
   const value = useMemo<DiaCtx>(() => ({
-    log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
+    log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week, wonDays,
     fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isFixedDone, toggleFixedDone,
     isRest, setRest, markReviewDone, reviewDoneInWeekOf,
-  }), [log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week,
+  }), [log, isPrayerDone, isMinimumDone, autoReason, taskDoneOn, togglePrayer, toggleMinimum, setBadDay, status, week, wonDays,
     fixedBlocks, setFixedBlocks, fixedOn, skippedOn, toggleSkipFixed, isFixedDone, toggleFixedDone,
     isRest, setRest, markReviewDone, reviewDoneInWeekOf]);
 

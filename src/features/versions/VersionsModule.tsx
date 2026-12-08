@@ -5,9 +5,10 @@ import {
   Activity, BookOpen, Plane, Wallet, Target, History, X, Maximize2,
 } from "lucide-react";
 import {
-  Snapshot, loadSnapshots, saveSnapshots, createSnapshot,
+  Snapshot,
   suggestNextLabel, diffPct, listDiff,
 } from "./snapshots";
+import { useSnapshots } from "./SnapshotsContext";
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
@@ -81,7 +82,7 @@ function CompareCard({
    Main module
 ============================================================ */
 export function VersionsModule() {
-  const [snapshots, setSnapshots] = useState<Snapshot[]>(() => loadSnapshots());
+  const { snapshots, capture, remove } = useSnapshots();
   const [aId, setAId] = useState<string>("");
   const [bId, setBId] = useState<string>("");
   const [showLabelInput, setShowLabelInput] = useState(false);
@@ -92,11 +93,12 @@ export function VersionsModule() {
     [snapshots],
   );
 
-  // Default selection: oldest vs newest
+  // Selección por defecto: la más antigua frente a la más nueva (también cuando llega
+  // una foto automática nueva mientras la página está abierta).
   useEffect(() => {
-    if (sorted.length >= 2 && !aId && !bId) {
+    if (sorted.length >= 2 && !aId) {
       setAId(sorted[0].id);
-      setBId(sorted[sorted.length - 1].id);
+      setBId(bId && bId !== sorted[0].id ? bId : sorted[sorted.length - 1].id);
     } else if (sorted.length === 1 && !bId) {
       setBId(sorted[0].id);
     }
@@ -105,13 +107,9 @@ export function VersionsModule() {
   const A = sorted.find((s) => s.id === aId);
   const B = sorted.find((s) => s.id === bId);
 
-  const persist = (list: Snapshot[]) => { setSnapshots(list); saveSnapshots(list); };
-
   const onGenerate = () => {
     const label = labelDraft.trim() || suggestNextLabel(snapshots);
-    const snap = createSnapshot(label);
-    const next = [...snapshots, snap];
-    persist(next);
+    const snap = capture(label);
     setShowLabelInput(false);
     setLabelDraft("");
     if (!aId) setAId(snap.id);
@@ -119,8 +117,7 @@ export function VersionsModule() {
   };
 
   const onDelete = (id: string) => {
-    const next = snapshots.filter((s) => s.id !== id);
-    persist(next);
+    remove(id);
     if (aId === id) setAId("");
     if (bId === id) setBId("");
   };
@@ -225,7 +222,7 @@ function Header({ onGenerate }: { onGenerate: () => void }) {
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <span className="font-mono text-[10px] uppercase tracking-[0.4em] text-muted-foreground">
-          Retrospectiva · cada 6 meses
+          Se guarda sola cada 3 meses
         </span>
         <h2 className="mt-1 text-xl font-semibold md:text-2xl">
           Versiones de <span className="text-gradient">Mí Mismo</span>

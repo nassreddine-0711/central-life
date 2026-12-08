@@ -4,7 +4,7 @@
 ============================================================ */
 import { Link } from "react-router-dom";
 import {
-  Archive, CalendarRange, ClipboardCheck, FolderKanban, HeartPulse, History, Library, Plane, RotateCcw, Wallet, type LucideIcon,
+  Archive, CalendarRange, ClipboardCheck, Compass, FolderKanban, HeartPulse, History, Library, Plane, RotateCcw, Wallet, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCerebro } from "@/features/cerebro/CerebroContext";
@@ -40,8 +40,9 @@ export default function Mas() {
     { to: "/planificador", icon: CalendarRange, title: "Planificador", desc: "Tus próximas semanas, exámenes y fechas clave." },
     { to: "/inbox", icon: ClipboardCheck, title: "Inbox general y revisión", desc: "Se vacía el domingo, cosa a cosa.", badge: generalCount },
   ];
+  const rumbo: Section = { to: "/rumbo", icon: Compass, title: "Rumbo", desc: "Para cuando te pierdes: tus sueños, en qué estás y lo que ya has logrado." };
   const resto: Section[] = [
-    { to: "/proyectos", icon: FolderKanban, title: "Proyectos", desc: "Asignaturas, agencia, sueños y línea temporal." },
+    { to: "/proyectos", icon: FolderKanban, title: "Proyectos", desc: "Asignaturas, agencia y todo lo que estás construyendo." },
     { to: "/biblioteca", icon: Library, title: "Biblioteca", desc: "Libros, pelis, series y podcasts." },
     { to: "/archivo", icon: Archive, title: "Archivo", desc: "Notas, ideas y referencias." },
     { to: "/salud", icon: HeartPulse, title: "Salud", desc: "Comida, agua, actividad y medidas." },
@@ -55,6 +56,11 @@ export default function Mas() {
       <h2 className="mb-2 text-xs font-semibold text-muted-foreground">Tu semana</h2>
       <div className="mb-6 grid gap-3">
         {semana.map((s) => <SectionCard key={s.to} s={s} big />)}
+      </div>
+
+      <h2 className="mb-2 text-xs font-semibold text-muted-foreground">Cuando necesites motivación</h2>
+      <div className="mb-6">
+        <SectionCard s={rumbo} big />
       </div>
 
       <h2 className="mb-2 text-xs font-semibold text-muted-foreground">Tu segundo cerebro</h2>

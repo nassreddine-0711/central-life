@@ -83,11 +83,27 @@ export function saveSnapshots(list: Snapshot[]) {
   try { localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(list)); } catch { /* */ }
 }
 
-function readLS<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch { return fallback; }
+/** Los datos de los que sale una foto. Se leen de los módulos en vivo (no de claves
+ *  antiguas del navegador, que ya no se rellenan desde que todo se guarda en la nube). */
+export interface SnapshotSources {
+  health: {
+    records: Record<string, { foods: { kcal: number; protein: number; carbs: number; fat: number }[]; activities: { kcal: number }[]; glasses: number }>;
+    glassMl: number;
+    weights: { date: string; weight: number; waist: number; legs?: number; arms?: number; armLeft?: number; armRight?: number; photo?: string }[];
+  };
+  travel: { entries: Record<string, { status: string; countryName?: string; countryID?: string; spend?: number }> };
+  knowledge: {
+    books: { title: string; author: string; status: string }[];
+    languages: { name: string; current: string }[];
+    milestones: { title: string; year: string; status: string }[];
+  };
+  finance: {
+    categories: { id: string; type: string }[];
+    balances: Record<string, number>;
+    transactions: { type: string; amount: number; date: string; categoryId?: string; split?: Record<string, number> }[];
+  };
+  /** Lo conseguido: proyectos terminados. */
+  legacy: { id: string; title: string; level: string }[];
 }
 
 /* ---------------- capture ---------------- */
@@ -98,11 +114,8 @@ function monthsAgo(d: Date, n: number) {
   return c;
 }
 
-function captureHealth(periodStart: Date, periodEnd: Date): HealthSnap {
-  type Rec = { foods: { kcal: number; protein: number; carbs: number; fat: number }[]; activities: { kcal: number }[]; glasses: number };
-  const records = readLS<Record<string, Rec>>("health.records", {});
-  const glassMl = readLS<number>("health.glassMl", 250);
-  const weights = readLS<{ date: string; weight: number; waist: number; legs?: number; arms?: number; armLeft?: number; armRight?: number; photo?: string }[]>("health.weights", []);
+function captureHealth(src: SnapshotSources["health"], periodStart: Date, periodEnd: Date): HealthSnap {
+  const { records, glassMl, weights } = src;
 
   const dates = Object.keys(records).filter((d) => {
     const dt = new Date(d);
@@ -113,10 +126,11 @@ function captureHealth(periodStart: Date, periodEnd: Date): HealthSnap {
   let kcal = 0, p = 0, c = 0, f = 0, glasses = 0;
   for (const d of dates) {
     const r = records[d];
-    const dayK = r.foods.reduce((s, x) => s + (x.kcal || 0), 0);
-    const dayP = r.foods.reduce((s, x) => s + (x.protein || 0), 0);
-    const dayC = r.foods.reduce((s, x) => s + (x.carbs || 0), 0);
-    const dayF = r.foods.reduce((s, x) => s + (x.fat || 0), 0);
+    if (!r) continue;
+    const dayK = (r.foods ?? []).reduce((s, x) => s + (x.kcal || 0), 0);
+    const dayP = (r.foods ?? []).reduce((s, x) => s + (x.protein || 0), 0);
+    const dayC = (r.foods ?? []).reduce((s, x) => s + (x.carbs || 0), 0);
+    const dayF = (r.foods ?? []).reduce((s, x) => s + (x.fat || 0), 0);
     kcal += dayK; p += dayP; c += dayC; f += dayF;
     glasses += r.glasses || 0;
     if ((r.activities?.length || 0) > 0) trained++; else rest++;
@@ -152,14 +166,14 @@ function captureHealth(periodStart: Date, periodEnd: Date): HealthSnap {
   };
 }
 
-function captureTravel(): TravelSnap {
-  const entries = readLS<Record<string, { status: string; countryName?: string; countryID: string; spend?: number }>>("travel.entries.v1", {});
+function captureTravel(src: SnapshotSources["travel"]): TravelSnap {
+  const { entries } = src;
   let v = 0, w = 0, spend = 0;
   const countries: string[] = [];
   Object.values(entries).forEach((e) => {
     if (e.status === "visited") {
       v++;
-      countries.push(e.countryName || e.countryID);
+      countries.push(e.countryName || e.countryID || "");
     }
     if (e.status === "wishlist") w++;
     spend += Number(e.spend || 0);
@@ -167,10 +181,8 @@ function captureTravel(): TravelSnap {
   return { visitedCount: v, wishlistCount: w, countries: countries.sort(), totalSpend: Math.round(spend) };
 }
 
-function captureKnowledge(): KnowledgeSnap {
-  const books = readLS<{ title: string; author: string; status: string }[]>("knowledge.books.v1", []);
-  const languages = readLS<{ name: string; current: string }[]>("knowledge.languages.v1", []);
-  const milestones = readLS<{ title: string; year: string; status: string }[]>("knowledge.milestones.v1", []);
+function captureKnowledge(src: SnapshotSources["knowledge"]): KnowledgeSnap {
+  const { books, languages, milestones } = src;
   const read = books.filter((b) => b.status === "read");
   return {
     booksRead: read.length,
@@ -180,12 +192,7 @@ function captureKnowledge(): KnowledgeSnap {
   };
 }
 
-function captureFinance(periodStart: Date, periodEnd: Date): FinanceSnap {
-  const state = readLS<{
-    categories: { id: string; type: string }[];
-    balances: Record<string, number>;
-    transactions: { type: "income" | "expense"; amount: number; date: string; categoryId: string; split?: Record<string, number> }[];
-  }>("finance.state.v2", { categories: [], balances: {}, transactions: [] });
+function captureFinance(state: SnapshotSources["finance"], periodStart: Date, periodEnd: Date): FinanceSnap {
 
   const savingsCats = new Set(state.categories.filter((c) => c.type === "savings").map((c) => c.id));
   const totalSaved = Object.entries(state.balances)
@@ -217,16 +224,11 @@ function captureFinance(periodStart: Date, periodEnd: Date): FinanceSnap {
   };
 }
 
-function captureLegacy(): LegacySnap {
-  // Corrección: Usar la clave v2 que es donde realmente guardan los Objetivos.
-  const goals = readLS<{ id: string; title: string; level: string; done?: boolean; progress?: number }[]>("legado.goals.v2", []);
-  const completed = goals
-    .filter((g) => g.done || (g.level === "objective" && (g.progress ?? 0) >= 100))
-    .map((g) => ({ id: g.id, title: g.title, level: g.level }));
-  return { completed };
+function captureLegacy(src: SnapshotSources["legacy"]): LegacySnap {
+  return { completed: src.map((g) => ({ id: g.id, title: g.title, level: g.level })) };
 }
 
-export function createSnapshot(label: string): Snapshot {
+export function createSnapshot(label: string, src: SnapshotSources): Snapshot {
   const now = new Date();
   const start = monthsAgo(now, 6);
   return {
@@ -235,11 +237,11 @@ export function createSnapshot(label: string): Snapshot {
     createdAt: now.toISOString(),
     periodStart: start.toISOString(),
     periodEnd: now.toISOString(),
-    health: captureHealth(start, now),
-    travel: captureTravel(),
-    knowledge: captureKnowledge(),
-    finance: captureFinance(start, now),
-    legacy: captureLegacy(),
+    health: captureHealth(src.health, start, now),
+    travel: captureTravel(src.travel),
+    knowledge: captureKnowledge(src.knowledge),
+    finance: captureFinance(src.finance, start, now),
+    legacy: captureLegacy(src.legacy),
   };
 }
 

@@ -222,6 +222,8 @@ export interface ProjectUpdate {
   id: string;
   projectId: string;
   text: string;
+  /** Fotos o capturas del proceso (dataURL comprimido). */
+  photos?: string[];
   createdAt: string;
 }
 
