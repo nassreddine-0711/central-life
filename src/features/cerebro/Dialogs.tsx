@@ -26,9 +26,11 @@ import { fileToCompressedDataURL } from "@/features/knowledge/imageUtils";
 
 /* ---------- Task Dialog ---------- */
 export function TaskDialog() {
-  const { _taskDialogState: state, _setTaskDialogOpen, addTask, updateTask, tasks, projects } = useCerebro();
+  const { _taskDialogState: state, _setTaskDialogOpen, addTask, updateTask, delTask, tasks, projects } = useCerebro();
   const editing = state.editId ? tasks.find(t => t.id === state.editId) : undefined;
   const isEdit = !!editing;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => { if (state.open) setConfirmDelete(false); }, [state.open]);
 
   const [kind, setKind] = useState<TaskKind>("task");
   const [title, setTitle] = useState("");
@@ -93,6 +95,8 @@ export function TaskDialog() {
         photo: photo || undefined,
         category, priority, complexity, dayPart,
         date: date?.toISOString(),
+        // Una tarea no es una fecha importante ni lleva hora: al pasarla a tarea se quitan.
+        ...(kind === "task" ? { eventType: undefined, time: undefined } : {}),
         // Si estaba en el Inbox y ahora le ponemos fecha, sale del Inbox:
         // es la forma de "convertir" una captura rápida en una tarea con todos sus datos.
         inbox: date ? false : editing.inbox,
@@ -300,6 +304,20 @@ export function TaskDialog() {
           />
 
           <div className="flex justify-end gap-2">
+            {isEdit && editing && (
+              <Button
+                variant={confirmDelete ? "destructive" : "ghost"}
+                className={cn("mr-auto", !confirmDelete && "text-destructive hover:text-destructive")}
+                onClick={() => {
+                  if (!confirmDelete) { setConfirmDelete(true); return; }
+                  delTask(editing.id);
+                  _setTaskDialogOpen(false);
+                  toast.success(`Borrado: ${editing.title}`);
+                }}
+              >
+                <Trash2 className="h-4 w-4" /> {confirmDelete ? "Sí, borrar" : "Borrar"}
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => _setTaskDialogOpen(false)}>Cancelar</Button>
             <Button onClick={submit} disabled={!title.trim()}>{isEdit ? "Guardar" : (kind === "event" ? "Crear evento" : "Crear tarea")}</Button>
           </div>

@@ -332,6 +332,7 @@ export function CerebroProvider({ children }: { children: ReactNode }) {
       seriesId: partial.recurrence ? id : undefined,
       projectId: partial.projectId,
       eventType: partial.eventType,
+      time: partial.time,
       inboxKind: partial.inboxKind,
       inboxAt: partial.inboxAt,
       // Kanban del proyecto: sin fecha se queda "sin empezar"; si ya trae una fecha

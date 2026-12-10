@@ -82,7 +82,7 @@ export function TaskRow({ task, onToggle, onDelete, onUpdate, compact, dense, de
             )}
             onClick={() => setExpanded(v => !v)}
             title={task.title}
-          >{task.title}</p>
+          >{task.time && <span className="mr-1.5 font-mono text-muted-foreground">{task.time}</span>}{task.title}</p>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {project && (
               <Badge variant="outline" className={cn("h-5 gap-1 border-primary/30 bg-primary/10 text-[10px] text-primary", dense && "h-4 gap-0.5 px-1 text-[9px]")}>

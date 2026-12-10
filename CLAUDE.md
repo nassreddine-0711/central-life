@@ -115,6 +115,14 @@ de secciones siguen existiendo igual y se abren desde **Más**:
   Biblioteca". Las notas rápidas (`Note`, módulo cerebro_notes) ya se ven en el Archivo junto a las `ApunteDoc`.
   Audio a texto: solo se ven los audios pendientes, sin botón de subir. Google Docs: ya no se ofrece convertir.
   "Comer bien" es un extra del día mínimo (`DayLog.comerBien`) que no cuenta para ganar el día.
+- **Planificador: una sola ventana** (`planner/PlanItemDialog.tsx`, sustituye a AddBlockDialog y KeyDateDialog)
+  para añadir, cambiar y borrar: Tarea (varias, una por línea), Cita o evento (con hora opcional → `Task.time`,
+  el tramo sale de la hora) y Fecha importante (`eventType`: examen, entrega, presentación u `otro` = azul).
+  Se usa en el Planificador (+ de cada hueco, botón Añadir, menú del día, tira de fechas) y en Hoy.
+  `TaskDialog` también tiene Borrar. Pulsar Gym/Piscina… abre la semana tipo; la asignatura abre el proyecto.
+- **Sincronización** (`hooks/syncMerge.ts`): unión a tres bandas con la última versión vista del servidor, para
+  que lo borrado no vuelva y una copia vieja (p. ej. el móvil en segundo plano) no pise cambios. Además se trae
+  lo último del servidor al volver a la app y cada 2 minutos. Tests en `src/test/syncMerge.test.ts`.
 - **Avisos** (`/avisos`, `features/dia/avisos.ts`): archivo .ics con rezos (aviso a la hora), semana tipo
   (semanal, aviso 15 min antes) y fechas clave, para importar en Google Calendar (Android). Las suscripciones
   por URL de Google no respetan los avisos; importar el archivo sí. `DayLog.avisosUntil` guarda hasta cuándo

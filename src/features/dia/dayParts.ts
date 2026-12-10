@@ -77,6 +77,9 @@ export function sortTasks(a: Task, b: Task): number {
   const ea = a.kind === "event" ? 0 : 1;
   const eb = b.kind === "event" ? 0 : 1;
   if (ea !== eb) return ea - eb;
+  if (a.time && b.time && a.time !== b.time) return a.time.localeCompare(b.time);
+  if (a.time && !b.time) return -1;
+  if (!a.time && b.time) return 1;
   const pa = PRIO_RANK[a.priority] ?? 1;
   const pb = PRIO_RANK[b.priority] ?? 1;
   if (pa !== pb) return pa - pb;

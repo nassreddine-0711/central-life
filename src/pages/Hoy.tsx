@@ -18,6 +18,7 @@ import { formatTime, getPrayerTimes } from "@/features/dia/prayerTimes";
 import { currentPart, dayAnchorISO, PART_PRAYERS, partRange, sortTasks } from "@/features/dia/dayParts";
 import { CARD, cap, FixedPill, KEY_DATE_STYLE, MinimumChecklist, PageShell, PrayerToggle, WeekDays } from "@/features/dia/components";
 import { useInboxActions } from "@/features/dia/review";
+import { PlanItemDialog, type PlanDialogState } from "@/features/dia/planner/PlanItemDialog";
 
 export default function Hoy() {
   const now = useNow();
@@ -25,6 +26,7 @@ export default function Hoy() {
   const dia = useDia();
   const actions = useInboxActions();
   const [drafts, setDrafts] = useState<Partial<Record<DayPart, string>>>({});
+  const [dialog, setDialog] = useState<PlanDialogState>(null);
 
   const times = getPrayerTimes(now);
   const part = currentPart(now, times);
@@ -77,9 +79,15 @@ export default function Hoy() {
       {keyDates.length > 0 && (
         <div className="mb-4 space-y-2">
           {keyDates.map((t) => (
-            <div key={t.id} className={cn("rounded-2xl border px-4 py-3 text-sm font-semibold", KEY_DATE_STYLE[t.eventType ?? "examen"])}>
-              Hoy: {t.title}
-            </div>
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setDialog({ mode: "edit", taskId: t.id })}
+              title="Toca para cambiarlo o borrarlo"
+              className={cn("block w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition-opacity hover:opacity-80", KEY_DATE_STYLE[t.eventType ?? "examen"])}
+            >
+              Hoy: {t.time ? `${t.time} · ` : ""}{t.title}
+            </button>
           ))}
         </div>
       )}
@@ -143,13 +151,25 @@ export default function Hoy() {
                       Más de 3 cosas en un tramo suele ser demasiado. Pasa alguna a otro tramo o a la Bandeja.
                     </p>
                   )}
-                  <Input
-                    value={drafts[p] ?? ""}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [p]: e.target.value }))}
-                    onKeyDown={(e) => e.key === "Enter" && add(p)}
-                    placeholder="Añadir aquí…"
-                    className={cn("h-9 border-dashed bg-transparent text-sm", list.length > 0 && "mt-2")}
-                  />
+                  <div className={cn("flex gap-1.5", list.length > 0 && "mt-2")}>
+                    <Input
+                      value={drafts[p] ?? ""}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [p]: e.target.value }))}
+                      onKeyDown={(e) => e.key === "Enter" && add(p)}
+                      placeholder="Añadir aquí…"
+                      className="h-9 border-dashed bg-transparent text-sm"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 shrink-0 px-2 text-xs text-muted-foreground"
+                      onClick={() => setDialog({ mode: "new", date: now, part: p, type: "cita" })}
+                      title="Añadir una cita con hora o una fecha importante"
+                    >
+                      + Cita
+                    </Button>
+                  </div>
                 </div>
               )}
             </section>
@@ -167,6 +187,8 @@ export default function Hoy() {
         </p>
         <MinimumChecklist date={now} showPrayers={false} />
       </section>
+
+      <PlanItemDialog state={dialog} onClose={() => setDialog(null)} />
 
       <section className={cn(CARD, "mt-4 space-y-4")}>
         <WeekDays date={now} />

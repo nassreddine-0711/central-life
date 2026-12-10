@@ -8,6 +8,7 @@
    de un hueco a otro.
 ============================================================ */
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { addDays, addWeeks, format, isSameMonth, isToday, startOfDay, startOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -20,26 +21,30 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { useCerebro } from "@/features/cerebro/CerebroContext";
-import { DAY_PART_LABEL, DAY_PART_ORDER, EVENT_TYPE_LABEL, type DayPart, type Project, type Task } from "@/features/cerebro/types";
+import { DAY_PART_LABEL, DAY_PART_ORDER, type DayPart, type Project, type Task } from "@/features/cerebro/types";
 import { dayKey, useDia } from "../DiaContext";
 import { dayAnchorISO, sortTasks } from "../dayParts";
 import { FixedPill, KEY_DATE_STYLE } from "../components";
 import { keyDatesOn, projectColor } from "./plannerUtils";
 
-type AddTarget = { date: Date; part: DayPart };
+type AddTarget = { date: Date; part?: DayPart; type?: "tarea" | "cita" | "fecha" };
 
 interface Props {
   /** Semanas antes de la actual que se enseñan (0 = empieza en esta semana). */
   pastWeeks: number;
   /** Semanas desde la actual en adelante. */
   weeks: number;
+  /** Abrir "Añadir" en un día (y tramo). */
   onAdd: (t: AddTarget) => void;
-  onKeyDate: (d: Date) => void;
+  /** Abrir una cosa para cambiarla o borrarla. */
+  onEdit: (taskId: string) => void;
+  /** Abrir la semana tipo (gym, piscina…). */
+  onEditFixed: () => void;
 }
 
 const cellId = (d: Date, part: DayPart) => `${dayKey(d)}|${part}`;
 
-export function PlannerWeeks({ pastWeeks, weeks, onAdd, onKeyDate }: Props) {
+export function PlannerWeeks({ pastWeeks, weeks, onAdd, onEdit, onEditFixed }: Props) {
   const { tasks, projects, projectCategories, updateTask } = useCerebro();
   const isMobile = useIsMobile();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -76,7 +81,7 @@ export function PlannerWeeks({ pastWeeks, weeks, onAdd, onKeyDate }: Props) {
   };
   const activeTask = activeId ? tasks.find((t) => t.id === activeId) : undefined;
 
-  const shared = { byCell, projectById, colorOf, onAdd, onKeyDate };
+  const shared = { byCell, projectById, colorOf, onAdd, onEdit, onEditFixed };
 
   return (
     <DndContext
@@ -114,7 +119,8 @@ interface Shared {
   projectById: Map<string, Project>;
   colorOf: (p: Project | undefined) => string;
   onAdd: (t: AddTarget) => void;
-  onKeyDate: (d: Date) => void;
+  onEdit: (taskId: string) => void;
+  onEditFixed: () => void;
 }
 
 /* ---------- Estado de un día (para colorearlo) ---------- */
@@ -123,10 +129,12 @@ function useDayLook(day: Date) {
   const dia = useDia();
   const keyDates = keyDatesOn(tasks, day);
   const hasExam = keyDates.some((t) => t.eventType === "examen");
-  const hasOther = keyDates.length > 0 && !hasExam;
+  const hasDelivery = keyDates.some((t) => t.eventType === "entrega" || t.eventType === "presentacion");
+  const hasOther = keyDates.some((t) => t.eventType === "otro");
   const rest = dia.isRest(day);
   const past = day < startOfDay(new Date());
-  const bg = hasExam ? "bg-red-500/10" : hasOther ? "bg-orange-500/10" : rest ? "bg-emerald-500/10" : past ? "bg-muted/50" : "";
+  const bg = hasExam ? "bg-red-500/10" : hasDelivery ? "bg-orange-500/10" : hasOther ? "bg-sky-500/10"
+    : rest ? "bg-emerald-500/10" : past ? "bg-muted/50" : "";
   return { keyDates, rest, past, bg };
 }
 
@@ -137,7 +145,7 @@ function DesktopWeek({ weekStart, ...s }: Shared & { weekStart: Date }) {
     <div className="overflow-hidden rounded-xl border border-border bg-card/60">
       <div className="grid grid-cols-[72px_repeat(7,minmax(0,1fr))]">
         <div className="bg-muted/60" />
-        {days.map((d) => <DayHeader key={d.toISOString()} day={d} onKeyDate={s.onKeyDate} className="border-l border-border" />)}
+        {days.map((d) => <DayHeader key={d.toISOString()} day={d} onAdd={s.onAdd} onEdit={s.onEdit} className="border-l border-border" />)}
         {DAY_PART_ORDER.map((part) => (
           <PartRow key={part} part={part} days={days} {...s} />
         ))}
@@ -167,8 +175,8 @@ function DesktopCell({ day, part, ...s }: Shared & { day: Date; part: DayPart })
       <button
         type="button"
         onClick={() => s.onAdd({ date: day, part })}
-        aria-label="Añadir"
-        className="mt-1 flex w-full items-center justify-center rounded-md border border-dashed border-border/70 py-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/cell:opacity-100 [@media(hover:none)]:opacity-100"
+        aria-label={`Añadir el ${format(day, "EEEE d", { locale: es })} por la ${DAY_PART_LABEL[part].toLowerCase()}`}
+        className="mt-1 flex w-full items-center justify-center rounded-md border border-dashed border-border/70 py-0.5 text-muted-foreground opacity-30 transition-opacity hover:text-foreground hover:opacity-100 group-hover/cell:opacity-100 [@media(hover:none)]:opacity-100"
       >
         <Plus className="h-3.5 w-3.5" />
       </button>
@@ -190,7 +198,7 @@ function MobileDay({ day, ...s }: Shared & { day: Date }) {
   const look = useDayLook(day);
   return (
     <div className={cn("overflow-hidden rounded-xl border border-border bg-card/60", look.bg)}>
-      <DayHeader day={day} onKeyDate={s.onKeyDate} long />
+      <DayHeader day={day} onAdd={s.onAdd} onEdit={s.onEdit} long />
       <div className="divide-y divide-border/60 border-t border-border/60">
         {DAY_PART_ORDER.map((part) => (
           <DropCell key={part} id={cellId(day, part)} className="flex items-start gap-2 px-2.5 py-2">
@@ -201,7 +209,7 @@ function MobileDay({ day, ...s }: Shared & { day: Date }) {
             <button
               type="button"
               onClick={() => s.onAdd({ date: day, part })}
-              aria-label="Añadir"
+              aria-label={`Añadir el ${format(day, "EEEE d", { locale: es })} por la ${DAY_PART_LABEL[part].toLowerCase()}`}
               className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent/30 hover:text-foreground"
             >
               <Plus className="h-4 w-4" />
@@ -213,13 +221,13 @@ function MobileDay({ day, ...s }: Shared & { day: Date }) {
   );
 }
 
-/* ---------- Cabecera del día: fecha, fechas clave y menú ---------- */
-function DayHeader({ day, onKeyDate, long, className }: { day: Date; onKeyDate: (d: Date) => void; long?: boolean; className?: string }) {
-  const { projects, openTaskDialog } = useCerebro();
+/* ---------- Cabecera del día: fecha, fechas importantes y menú ---------- */
+function DayHeader({ day, onAdd, onEdit, long, className }: {
+  day: Date; onAdd: (t: AddTarget) => void; onEdit: (id: string) => void; long?: boolean; className?: string;
+}) {
   const dia = useDia();
   const look = useDayLook(day);
   const today = isToday(day);
-  const projectOf = (t: Task) => (t.projectId ? projects.find((p) => p.id === t.projectId) : undefined);
 
   return (
     <DropdownMenu>
@@ -245,36 +253,34 @@ function DayHeader({ day, onKeyDate, long, className }: { day: Date; onKeyDate: 
           </div>
           {look.keyDates.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
-              {look.keyDates.map((t) => {
-                const p = projectOf(t);
-                return (
-                  <span
-                    key={t.id}
-                    title={t.title}
-                    className={cn(
-                      "max-w-full truncate rounded border px-1 py-px text-[10px] font-semibold",
-                      KEY_DATE_STYLE[t.eventType ?? "examen"],
-                      t.done && "line-through opacity-60",
-                    )}
-                  >
-                    {EVENT_TYPE_LABEL[t.eventType ?? "examen"]}{p ? ` ${p.title}` : ""}
-                  </span>
-                );
-              })}
+              {look.keyDates.map((t) => (
+                <span
+                  key={t.id}
+                  title={t.title}
+                  className={cn(
+                    "max-w-full truncate rounded border px-1 py-px text-[10px] font-semibold",
+                    KEY_DATE_STYLE[t.eventType ?? "examen"],
+                    t.done && "line-through opacity-60",
+                  )}
+                >
+                  {t.time ? `${t.time} ` : ""}{t.title}
+                </span>
+              ))}
             </div>
           )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
         <DropdownMenuLabel className="capitalize">{format(day, "EEEE d 'de' MMMM", { locale: es })}</DropdownMenuLabel>
+        <DropdownMenuItem onClick={() => onAdd({ date: day })}>Añadir algo este día…</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onAdd({ date: day, type: "fecha" })}>Añadir examen, entrega u otra fecha importante…</DropdownMenuItem>
         <DropdownMenuItem onClick={() => dia.setRest(day, !look.rest)}>
           {look.rest ? "Quitar día libre" : "Marcar como día libre"}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onKeyDate(day)}>Añadir fecha clave…</DropdownMenuItem>
         {look.keyDates.length > 0 && <DropdownMenuSeparator />}
         {look.keyDates.map((t) => (
-          <DropdownMenuItem key={t.id} onClick={() => openTaskDialog({ editId: t.id })}>
-            Editar «{t.title}»
+          <DropdownMenuItem key={t.id} onClick={() => onEdit(t.id)}>
+            Cambiar o borrar «{t.title}»
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -283,7 +289,7 @@ function DayHeader({ day, onKeyDate, long, className }: { day: Date; onKeyDate: 
 }
 
 /* ---------- Contenido de un hueco: cosas fijas + bloques por asignatura ---------- */
-function CellContent({ day, part, byCell, projectById, colorOf }: Shared & { day: Date; part: DayPart }) {
+function CellContent({ day, part, byCell, projectById, colorOf, onEdit, onEditFixed }: Shared & { day: Date; part: DayPart }) {
   const dia = useDia();
   const fixed = dia.fixedOn(day).filter((o) => o.part === part);
   const skipped = dia.skippedOn(day).filter((o) => o.part === part);
@@ -309,26 +315,29 @@ function CellContent({ day, part, byCell, projectById, colorOf }: Shared & { day
           done={dia.isFixedDone(day, o.block)}
           onToggleDone={() => dia.toggleFixedDone(day, o.block)}
           onSkip={() => dia.toggleSkipFixed(day, o.block.id)}
+          onOpen={onEditFixed}
         />
       ))}
       {skipped.map((o) => (
-        <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} muted onSkip={() => dia.toggleSkipFixed(day, o.block.id)} />
+        <FixedPill key={o.block.id} title={o.block.title} start={o.block.start} end={o.block.end} muted onSkip={() => dia.toggleSkipFixed(day, o.block.id)} onOpen={onEditFixed} />
       ))}
       {groups.map((g, i) =>
         g.project ? (
           <div key={g.project.id}>
-            <p
-              className="text-[11px] font-bold uppercase underline decoration-2 underline-offset-2"
+            <Link
+              to={`/proyectos?p=${g.project.id}`}
+              title={`Abrir ${g.project.title}`}
+              className="block text-[11px] font-bold uppercase underline decoration-2 underline-offset-2 hover:opacity-80"
               style={{ color: colorOf(g.project), textDecorationColor: colorOf(g.project) }}
             >
               {g.project.title}
-            </p>
+            </Link>
             <div className="mt-0.5 space-y-0.5">
-              {g.tasks.map((t) => <PlannerItem key={t.id} task={t} />)}
+              {g.tasks.map((t) => <PlannerItem key={t.id} task={t} onEdit={onEdit} />)}
             </div>
           </div>
         ) : (
-          <PlannerItem key={g.tasks[0].id + i} task={g.tasks[0]} standalone />
+          <PlannerItem key={g.tasks[0].id + i} task={g.tasks[0]} onEdit={onEdit} standalone />
         ),
       )}
     </div>
@@ -344,8 +353,8 @@ function DropCell({ id, className, children }: { id: string; className?: string;
   );
 }
 
-function PlannerItem({ task, standalone }: { task: Task; standalone?: boolean }) {
-  const { toggleTask, openTaskDialog } = useCerebro();
+function PlannerItem({ task, standalone, onEdit }: { task: Task; standalone?: boolean; onEdit: (id: string) => void }) {
+  const { toggleTask } = useCerebro();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id });
   const isEvent = task.kind === "event";
   return (
@@ -368,7 +377,8 @@ function PlannerItem({ task, standalone }: { task: Task; standalone?: boolean })
       </button>
       <button
         type="button"
-        onClick={() => openTaskDialog({ editId: task.id })}
+        onClick={() => onEdit(task.id)}
+        title="Toca para cambiarlo o borrarlo"
         className={cn(
           "min-w-0 flex-1 break-words text-left hover:underline",
           standalone && !isEvent && "font-semibold uppercase",
@@ -377,6 +387,7 @@ function PlannerItem({ task, standalone }: { task: Task; standalone?: boolean })
         )}
       >
         {isEvent && <CalendarClock className="mr-0.5 inline h-3 w-3 align-[-2px]" />}
+        {task.time && <span className="mr-1 font-mono">{task.time}</span>}
         {task.title}
       </button>
     </div>

@@ -151,8 +151,10 @@ export function WeekDays({ date }: { date: Date }) {
 
 /** Un bloque fijo de la semana tipo (gym, piscina…). Se puede marcar como hecho
  *  (onToggleDone) o quitar solo ese día (onSkip). */
-export function FixedPill({ title, start, end, onSkip, muted, done, onToggleDone }: {
+export function FixedPill({ title, start, end, onSkip, muted, done, onToggleDone, onOpen }: {
   title: string; start: string; end: string; onSkip?: () => void; muted?: boolean; done?: boolean; onToggleDone?: () => void;
+  /** Si se pasa, el nombre abre la semana tipo para cambiar horas o días. */
+  onOpen?: () => void;
 }) {
   return (
     <div className={cn(
@@ -174,7 +176,11 @@ export function FixedPill({ title, start, end, onSkip, muted, done, onToggleDone
           {done && <Check className="h-2.5 w-2.5" strokeWidth={4} />}
         </button>
       )}
-      <span className="font-semibold">{title}</span>
+      {onOpen ? (
+        <button type="button" onClick={onOpen} title="Cambiar en tu semana tipo" className="font-semibold hover:underline">{title}</button>
+      ) : (
+        <span className="font-semibold">{title}</span>
+      )}
       <span className="whitespace-nowrap font-mono text-muted-foreground">{start}–{end}</span>
       {onSkip && (
         <button
@@ -190,9 +196,11 @@ export function FixedPill({ title, start, end, onSkip, muted, done, onToggleDone
   );
 }
 
-/** Colores de las fechas clave: examen en rojo, entregas y presentaciones en naranja. */
+/** Colores de las fechas importantes: examen en rojo, entregas y presentaciones en naranja,
+ *  cualquier otra cosa importante en azul. */
 export const KEY_DATE_STYLE = {
   examen: "border-red-500/40 bg-red-500/15 text-red-600",
   entrega: "border-orange-500/40 bg-orange-500/15 text-orange-600",
   presentacion: "border-orange-500/40 bg-orange-500/15 text-orange-600",
+  otro: "border-sky-500/40 bg-sky-500/15 text-sky-700",
 } as const;

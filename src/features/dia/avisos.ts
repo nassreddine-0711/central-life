@@ -3,12 +3,13 @@
    Se genera un archivo .ics (el formato estándar de calendario) con:
    - los rezos de los próximos días (aviso a la hora),
    - la semana tipo (eventos que se repiten cada semana, aviso 15 min antes),
-   - exámenes y entregas (aviso la noche antes y esa mañana).
+   - fechas importantes (aviso la noche antes y esa mañana, o 1 h antes si tienen hora),
+   - citas con hora (aviso 30 min antes).
    Importado en Google Calendar, el móvil avisa aunque la app esté cerrada.
    Cada evento tiene un id fijo (UID), así que importar otra vez no duplica
    los rezos que ya estaban.
 ============================================================ */
-import { addDays, format, startOfDay } from "date-fns";
+import { addDays, differenceInMinutes, format, startOfDay, subDays } from "date-fns";
 import type { Task } from "@/features/cerebro/types";
 import { EVENT_TYPE_LABEL } from "@/features/cerebro/types";
 import { getPrayerTimes, PRAYER_LABEL, type PrayerKey } from "./prayerTimes";
@@ -21,6 +22,7 @@ export interface AvisosOptions {
   fixedBlocks: FixedBlock[];
   /** Días en que un bloque fijo no toca: { "yyyy-MM-dd": [blockId] } */
   skipped: Record<string, string[]>;
+  /** Fechas importantes (eventType) y citas con hora. */
   keyDates: Task[];
   appUrl: string;
 }
@@ -133,24 +135,46 @@ export function buildAvisos(o: AvisosOptions): AvisosResult {
     ]);
   }
 
-  // 3. Exámenes, entregas y presentaciones (día completo)
+  // 3. Fechas importantes (día completo, o a su hora si la tienen) y citas con hora
   for (const t of o.keyDates) {
-    if (!t.date || !t.eventType || t.done) continue;
+    if (!t.date || t.done || t.kind !== "event") continue;
+    if (!t.eventType && !t.time) continue;
     const d = startOfDay(new Date(t.date));
     if (d < start || d > until) continue;
-    const label = EVENT_TYPE_LABEL[t.eventType];
-    ev.push([
-      "BEGIN:VEVENT",
-      `UID:fecha-${t.id}@mylifenb`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${dateOnly(d)}`,
-      `DTEND;VALUE=DATE:${dateOnly(addDays(d, 1))}`,
-      `SUMMARY:${esc(`📌 ${label}: ${t.title}`)}`,
-      `URL:${o.appUrl}`,
-      ...alarm("-PT4H", `Mañana: ${label.toLowerCase()} de ${t.title}`),
-      ...alarm("PT8H", `Hoy: ${label.toLowerCase()} de ${t.title}`),
-      "END:VEVENT",
-    ]);
+    const label = t.eventType ? EVENT_TYPE_LABEL[t.eventType] : "";
+    const summary = t.eventType ? `📌 ${label}: ${t.title}` : `📅 ${t.title}`;
+    if (t.time) {
+      const s = atTime(d, t.time);
+      if (s < o.from) continue;
+      const nightBefore = atTime(subDays(d, 1), "20:00");
+      ev.push([
+        "BEGIN:VEVENT",
+        `UID:fecha-${t.id}@mylifenb`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;TZID=Europe/Madrid:${localStamp(s)}`,
+        `DTEND;TZID=Europe/Madrid:${localStamp(new Date(s.getTime() + 60 * 60_000))}`,
+        `SUMMARY:${esc(summary)}`,
+        `URL:${o.appUrl}`,
+        ...(t.eventType
+          ? [...alarm(`-PT${differenceInMinutes(s, nightBefore)}M`, `Mañana a las ${t.time}: ${t.title}`), ...alarm("-PT1H", `En 1 hora: ${t.title}`)]
+          : alarm("-PT30M", `En 30 minutos: ${t.title}`)),
+        "END:VEVENT",
+      ]);
+    } else {
+      ev.push([
+        "BEGIN:VEVENT",
+        `UID:fecha-${t.id}@mylifenb`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${dateOnly(d)}`,
+        `DTEND;VALUE=DATE:${dateOnly(addDays(d, 1))}`,
+        `SUMMARY:${esc(summary)}`,
+        `URL:${o.appUrl}`,
+        ...(t.eventType
+          ? [...alarm("-PT4H", `Mañana: ${t.title}`), ...alarm("PT8H", `Hoy: ${t.title}`)]
+          : alarm("PT8H", `Hoy: ${t.title}`)),
+        "END:VEVENT",
+      ]);
+    }
   }
 
   const lines = [

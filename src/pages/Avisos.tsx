@@ -31,7 +31,10 @@ export default function Avisos() {
   const [withDates, setWithDates] = useState(true);
   const [days, setDays] = useState(61);
 
-  const keyDates = useMemo(() => tasks.filter((t) => t.kind === "event" && t.eventType && !t.done), [tasks]);
+  const keyDates = useMemo(
+    () => tasks.filter((t) => t.kind === "event" && (t.eventType || t.time) && !t.done && t.date && new Date(t.date) >= startOfDay(new Date())),
+    [tasks],
+  );
   const today = startOfDay(new Date());
   const until = dia.avisosUntil ? parseISO(dia.avisosUntil) : null;
   const left = until ? differenceInCalendarDays(until, today) : null;
@@ -103,8 +106,8 @@ export default function Avisos() {
 
         <label className="flex items-start justify-between gap-4">
           <span>
-            <span className="block text-sm">Exámenes y entregas <span className="text-muted-foreground">· la noche antes y esa mañana</span></span>
-            <span className="block text-xs text-muted-foreground">{keyDates.length ? `${keyDates.length} fechas clave apuntadas` : "No hay fechas clave apuntadas"}</span>
+            <span className="block text-sm">Fechas importantes y citas <span className="text-muted-foreground">· la noche antes, o 30 min antes si es una cita</span></span>
+            <span className="block text-xs text-muted-foreground">{keyDates.length ? `${keyDates.length} apuntadas de aquí en adelante` : "No hay ninguna apuntada"}</span>
           </span>
           <Switch checked={withDates} onCheckedChange={setWithDates} />
         </label>

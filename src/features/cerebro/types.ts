@@ -77,8 +77,10 @@ export interface Task {
   /** Si pertenece a un Proyecto (Kanban), id del proyecto y columna actual. */
   projectId?: string;
   stage?: ProjectStage;
-  /** Para eventos: examen, entrega o presentación (marcan el día en el Planificador). */
+  /** Para eventos: examen, entrega, presentación u otra fecha importante (marcan el día en el Planificador). */
   eventType?: EventType;
+  /** Hora "HH:mm" de una cita o fecha importante (opcional). */
+  time?: string;
   /** Si está en el Inbox: "bandeja" (estos días) o "general" (para la revisión semanal).
    *  Sin valor = se decide por la fecha (ver features/dia/inbox.ts). */
   inboxKind?: "bandeja" | "general";
@@ -86,12 +88,13 @@ export interface Task {
   inboxAt?: string;
 }
 
-/** Fechas clave que colorean el día en el Planificador. */
-export type EventType = "examen" | "entrega" | "presentacion";
+/** Fechas importantes que colorean el día en el Planificador. */
+export type EventType = "examen" | "entrega" | "presentacion" | "otro";
 export const EVENT_TYPE_LABEL: Record<EventType, string> = {
   examen: "Examen",
   entrega: "Entrega",
   presentacion: "Presentación",
+  otro: "Importante",
 };
 
 /* ---------- Proyectos (Kanban interno de tareas por proyecto) ---------- */

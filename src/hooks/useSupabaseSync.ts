@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/features/auth/AuthContext";
 import { toast } from "sonner";
+import { deepEqual, merge3, mergeData } from "./syncMerge";
 
 /* ============================================================
    Sincronización con Supabase pensada para NO perder datos.
@@ -15,12 +16,16 @@ import { toast } from "sonner";
    - Si la carga inicial falla, NO se guarda nada hasta cargar bien (antes un
      fallo de red dejaba guardar un estado vacío encima de los datos reales).
    - Si otro dispositivo/pestaña guardó entre medias, se unen ambas versiones
-     (por id) en vez de pisar la del otro.
+     a tres bandas (ver syncMerge.ts): lo borrado no vuelve y una copia vieja
+     no pisa lo que se cambió en el otro aparato.
+   - Al volver a la app (o cada 2 minutos con ella abierta) se trae lo último del
+     servidor, para no trabajar sobre una copia vieja.
    - Devuelve { ready }: true cuando ya se ha cargado lo del servidor.
 ============================================================ */
 
 const SAVE_DELAY_MS = 400;
 const RETRY_DELAY_MS = 4000;
+const PULL_EVERY_MS = 120_000;
 
 const pendingKey = (userId: string, module: string) => `sync-pending:${userId}:${module}`;
 function readPending(key: string) {
@@ -48,54 +53,6 @@ function pushBackup(userId: string, module: string, prevServerData: unknown) {
     while (list.length > BACKUP_MAX_PER_MODULE) list.shift();
     localStorage.setItem(key, JSON.stringify(list));
   } catch { /* localStorage lleno o modo privado: la copia es solo un extra, no pasa nada */ }
-}
-
-function isIdArray(v: unknown): v is { id: string }[] {
-  return Array.isArray(v) && v.every(x => x && typeof x === "object" && typeof (x as { id?: unknown }).id === "string");
-}
-
-/** Une dos versiones SIN PERDER NADA, recursivamente:
- *   - listas de objetos con id: por cada id que esté en ambos lados, se funden sus campos
- *     (en vez de quedarse solo con la versión local entera) para no perder lo que el otro
- *     lado tuviera de más dentro de ese mismo elemento (p. ej. los bloques de un horario,
- *     o un campo añadido desde otro dispositivo); los elementos que solo existen en un
- *     lado se conservan siempre.
- *   - listas de valores simples (p. ej. categorías): unión sin duplicados.
- *   - objetos normales: se funde cada campo por separado (recursivamente), no se sustituye
- *     el objeto entero — así un campo que solo tenga datos reales en el servidor (p. ej.
- *     "books") nunca desaparece solo porque el lado local sea un objeto más "nuevo" pero
- *     con ese campo vacío o de relleno.
- *   - valores sueltos (texto, número…): gana lo local. */
-function mergeData<T>(server: T, local: T): T {
-  if (Array.isArray(server) && Array.isArray(local)) {
-    if (isIdArray(server) && isIdArray(local)) {
-      const serverById = new Map<string, unknown>();
-      server.forEach(x => serverById.set(x.id, x));
-      const localIds = new Set(local.map(x => x.id));
-      const merged = local.map(x => {
-        const s = serverById.get(x.id);
-        return s !== undefined ? mergeData(s, x) : x;
-      });
-      const onlyServer = server.filter(x => !localIds.has(x.id));
-      return [...merged, ...onlyServer] as unknown as T;
-    }
-    // Listas de valores simples (p. ej. categorías): unión sin duplicados.
-    const out: unknown[] = [...local];
-    server.forEach(x => { if (!out.some(y => JSON.stringify(y) === JSON.stringify(x))) out.push(x); });
-    return out as unknown as T;
-  }
-  if (server && local && typeof server === "object" && typeof local === "object" && !Array.isArray(server) && !Array.isArray(local)) {
-    const so = server as Record<string, unknown>;
-    const lo = local as Record<string, unknown>;
-    const keys = new Set([...Object.keys(so), ...Object.keys(lo)]);
-    const out: Record<string, unknown> = {};
-    keys.forEach(k => {
-      const sv = so[k], lv = lo[k];
-      out[k] = sv === undefined ? lv : lv === undefined ? sv : mergeData(sv, lv);
-    });
-    return out as T;
-  }
-  return local;
 }
 
 export interface SyncOptions<T> {
@@ -131,6 +88,18 @@ export function useSupabaseSync<T>(
   const againRef = useRef(false);
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Lo último que este aparato sabe que hay en el servidor (para unir a tres bandas). */
+  const baseRef = useRef<T | undefined>(undefined);
+  /** Valor que acaba de llegar del servidor: al verlo pasar no hay que volver a subirlo. */
+  const externalRef = useRef<{ v: unknown } | null>(null);
+
+  /** Pone en pantalla lo que viene del servidor sin marcarlo como cambio propio. */
+  const applyFromServer = useCallback((data: T) => {
+    externalRef.current = { v: data };
+    valueRef.current = data;
+    setValueRef.current(data);
+    try { localStorage.setItem(module, JSON.stringify(data)); } catch { /* espejo opcional */ }
+  }, [module]);
 
   /** Sube la versión más reciente. Une con el servidor si alguien más guardó entre medias. */
   const persist = useCallback(async () => {
@@ -156,9 +125,9 @@ export function useSupabaseSync<T>(
       const changedElsewhere =
         stampRef.current === null || new Date(cur.updated_at).getTime() !== new Date(stampRef.current).getTime();
       if (changedElsewhere) {
-        toSave = mergeData(cur.data as T, valueRef.current);
-        valueRef.current = toSave;
-        setValueRef.current(toSave);
+        const local = valueRef.current;
+        toSave = merge3(baseRef.current, cur.data as T, local);
+        if (!deepEqual(toSave, local)) applyFromServer(toSave);
       }
     }
     const version = versionRef.current;
@@ -182,8 +151,9 @@ export function useSupabaseSync<T>(
       stamp = after?.updated_at ?? stampSent;
     }
     stampRef.current = stamp;
+    baseRef.current = toSave;
     if (versionRef.current === version) writePending(key, false);
-  }, [userId, module]);
+  }, [userId, module, applyFromServer]);
 
   const flush = useCallback(async () => {
     if (!userId || !initialized.current) return;
@@ -238,6 +208,7 @@ export function useSupabaseSync<T>(
       const localNewer = dirtyBeforeLoadRef.current || readPending(key);
       stampRef.current = data?.updated_at ?? null;
       const serverData = data?.data as T | null | undefined;
+      if (serverData !== null && serverData !== undefined) baseRef.current = serverData;
 
       if (serverData === null || serverData === undefined) {
         initialized.current = true;
@@ -276,8 +247,8 @@ export function useSupabaseSync<T>(
         writePending(key, true);
         void flushRef.current();
       } else {
-        setValueRef.current(serverData);
         initialized.current = true;
+        applyFromServer(serverData);
         setReady(true);
         // Esa marca de "pendiente" no correspondía a nada real: se limpia para no
         // arrastrarla a la próxima carga.
@@ -299,11 +270,17 @@ export function useSupabaseSync<T>(
       cancelled = true;
       if (retryTimeout.current) clearTimeout(retryTimeout.current);
     };
-  }, [userId, loading, module]);
+  }, [userId, loading, module, applyFromServer]);
 
   // Cada cambio: se marca como pendiente y se guarda enseguida.
   useEffect(() => {
     if (value === mountValueRef.current) return;
+    if (externalRef.current) {
+      // Si es justo lo que acaba de llegar del servidor, no es un cambio nuestro.
+      const ext = externalRef.current.v;
+      externalRef.current = null;
+      if (deepEqual(value, ext)) return;
+    }
     if (!initialized.current) {
       // Solo cuenta como "cambio" si cambia el CONTENIDO (no basta con que sea un objeto nuevo).
       try {
@@ -335,6 +312,54 @@ export function useSupabaseSync<T>(
       flushNow(); // al desmontar
     };
   }, [userId, module]);
+
+  // Traer lo último del servidor al volver a la app, al recuperar la red y cada 2 minutos.
+  // Así un móvil que estaba en segundo plano no trabaja sobre una copia vieja.
+  useEffect(() => {
+    if (!userId) return;
+    const key = pendingKey(userId, module);
+    let busy = false;
+    const pull = async () => {
+      if (busy || !initialized.current || runningRef.current) return;
+      if (document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const v0 = versionRef.current;
+        const { data, error } = await supabase
+          .from("user_data")
+          .select("data, updated_at")
+          .eq("user_id", userId)
+          .eq("module", module)
+          .maybeSingle();
+        if (error || !data || data.data === null || data.data === undefined) return;
+        const same = stampRef.current !== null
+          && new Date(data.updated_at).getTime() === new Date(stampRef.current).getTime();
+        if (same) return;
+        const pendingHere = versionRef.current !== v0 || readPending(key) || saveTimeout.current !== null || runningRef.current;
+        if (pendingHere) {
+          // Hay cambios nuestros sin subir: al guardar se unen con lo del servidor.
+          void flushRef.current();
+          return;
+        }
+        baseRef.current = data.data as T;
+        stampRef.current = data.updated_at;
+        if (!deepEqual(data.data, valueRef.current)) applyFromServer(data.data as T);
+      } catch { /* sin red: ya se intentará */ } finally {
+        busy = false;
+      }
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") void pull(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
+    const timer = setInterval(() => void pull(), PULL_EVERY_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
+      clearInterval(timer);
+    };
+  }, [userId, module, applyFromServer]);
 
   return { ready };
 }
